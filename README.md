@@ -1,16 +1,17 @@
 # Nanoleaf Aurora (taproot)
 
-[![HACS](https://img.shields.io/badge/HACS-custom-orange)](https://hacs.xyz)
+<!-- ha-marketplace:exclude-start -->
 [![License](https://img.shields.io/github/license/katbyte/nanoleaf-aurora-taproot-ha?color=blue)](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/blob/main/LICENSE)
 ![tests](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/actions/workflows/pr-tests.yaml/badge.svg)
 ![lint](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/actions/workflows/pr-lint.yaml/badge.svg)
 ![hassfest](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/actions/workflows/hassfest.yaml/badge.svg)
 ![CodeQL](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/actions/workflows/codeql-analysis.yml/badge.svg)
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/badges/coverage.json)](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/actions/workflows/coverage.yaml)
+<!-- ha-marketplace:exclude-end -->
 
 This integration does not need the taproot program: everything taproot does is built in.
 
-It is for the original Nanoleaf Aurora Light Panels (model NL22), and replaces Home Assistant's own Nanoleaf integration for them. It comes with its own dashboard card.
+It is for the original Nanoleaf Aurora Light Panels (model NL22). It is its own integration, apart from Home Assistant's Nanoleaf one, and comes with its own dashboard card.
 
 <img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/card.gif" width="420" alt="The card: a controller's panels drawn where they sit and lit as its scene plays, with its scenes below">
 
@@ -19,6 +20,14 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22), and replaces H
 <img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/rows.gif" width="464" alt="The row in its three looks: the panels lit as the scene plays, the icon going through the scene's colours, and the icon in one colour">
 
 **The row**, for any entities card, in three looks: the panels lit as the scene plays, the icon going through the scene's colours, or the icon in one colour.
+
+<img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/editor.png" width="700" alt="The scene editor: the motion, palette and options on the left, and the scene playing on the panels' layout on the right">
+
+**The scene editor**: pick the motion, colours and options, and watch the scene on your own panels' layout before saving.
+
+<img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/device.png" width="700" alt="The controller's device page: the light, the changes event, and its settings">
+
+**The controller's page**: the light, the changes event, firmware, backups and the settings Nanoleaf's app has.
 
 ## What it adds
 
@@ -35,14 +44,21 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22), and replaces H
 
 Scenes are handled by taproot's rules. A scene is sent exactly as it was read. The controller is backed up before any write, and the scene is read back after. A different scene of the same name is only replaced when asked.
 
+<!-- ha-marketplace:exclude-start -->
 ## Install
 
-1. In HACS, add this repository as a custom repository of type Integration, then download **Nanoleaf Aurora (taproot)**.
-2. Restart Home Assistant.
-3. A controller on the network shows up under Settings → Devices & services. Otherwise add **Nanoleaf Aurora (taproot)** and give its address.
-4. When asked, hold the controller's power button for 5 to 7 seconds, until its light flashes.
+[![Open this repository in your Home Assistant's Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=katbyte&repository=nanoleaf-aurora-taproot-ha&category=integration)
 
-If Home Assistant's own Nanoleaf integration has the same controller, delete it there. A repair says so if both have it.
+1. Press the button, or open Settings → Marketplace and add this repository as a custom repository of type Integration. Before Home Assistant 2026.11, the Marketplace is HACS.
+2. Download **Nanoleaf Aurora (taproot)**, then restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
+
+## Set up
+
+1. A controller on the network shows up under Settings → Devices & services. Otherwise add **Nanoleaf Aurora (taproot)** and give its address.
+2. When asked, hold the controller's power button for 5 to 7 seconds, until its light flashes.
+
+Set a controller up in only one of this and Home Assistant's Nanoleaf integration. A repair says so if both have it.
 
 ## The card
 
@@ -69,6 +85,8 @@ entities:
 ```
 
 Add it in YAML as above. After that, every option is in the dashboard editor: edit the card, then the row's pencil.
+
+<img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/row-form.png" width="650" alt="The row's form in the dashboard editor: the light, the look, name, icon, what is under the name, and the tap action">
 
 | Option | Default | What it does |
 | --- | --- | --- |
