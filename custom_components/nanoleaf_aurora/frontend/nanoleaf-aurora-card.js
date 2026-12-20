@@ -1896,6 +1896,10 @@ class NanoleafAuroraRow extends HTMLElement {
     this._receive = this._receive.bind(this);
   }
 
+  static getConfigElement() {
+    return document.createElement(`${ROW_TAG}-editor`);
+  }
+
   setConfig(config) {
     if (!config?.entity) throw new Error('Pick an Aurora light for the row');
     const secondary = config.secondary_info ?? 'scene';
@@ -2090,10 +2094,74 @@ class NanoleafAuroraRow extends HTMLElement {
   }
 }
 
+// ---- the row's settings, in the dashboard editor -------------------------------------------------------------------------------------
+
+const ROW_LABELS = { entity: 'Aurora light', picture: 'Look', name: 'Name', icon: 'Icon', secondary_info: 'Under the name', animate: 'Moves with the scene', tap_action: 'Tap action' };
+const ROW_HELP = { picture: "Panels: the light's panels, lit as the scene plays. Colours: its icon, going through the scene's colours. Icon: its icon in one colour.", animate: 'Off keeps it still.' };
+const LOOKS = [{ value: 'panels', label: 'Panels' }, { value: 'colours', label: 'Colours' }, { value: 'icon', label: 'Icon' }];
+const UNDER = [
+  { value: 'scene', label: 'Scene and brightness' },
+  { value: 'brightness', label: 'Brightness' },
+  { value: 'last-changed', label: 'Last changed' },
+  { value: 'last-updated', label: 'Last updated' },
+  { value: 'entity-id', label: 'Entity ID' },
+  { value: 'none', label: 'Nothing' },
+];
+
+// what the form asks depends on the look: the panels show no icon, and a plain icon does not move
+function rowSchema(look) {
+  const named = [{ name: 'name', selector: { text: {} } }];
+  if (look !== 'panels') named.push({ name: 'icon', selector: { icon: {} }, context: { icon_entity: 'entity' } });
+
+  return [
+    { name: 'entity', required: true, selector: { entity: { domain: 'light', integration: DOMAIN } } },
+    { name: 'picture', selector: { select: { mode: 'dropdown', options: LOOKS } } },
+    { type: 'grid', name: '', schema: named },
+    { name: 'secondary_info', selector: { select: { mode: 'dropdown', options: UNDER } } },
+    ...(look === 'icon' ? [] : [{ name: 'animate', selector: { boolean: {} } }]),
+    { name: 'tap_action', selector: { ui_action: { default_action: 'more-info' } } },
+  ];
+}
+
+class NanoleafAuroraRowEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _render() {
+    if (!this._config) return;
+    if (!this._form) {
+      this._form = document.createElement('ha-form');
+      this._form.computeLabel = (field) => ROW_LABELS[field.name] || field.name;
+      this._form.computeHelper = (field) => ROW_HELP[field.name];
+      this._form.addEventListener('value-changed', (e) => {
+        // an option emptied is left out, so the row's own default applies
+        const config = { ...this._config, ...e.detail.value };
+        for (const key of Object.keys(config)) if (config[key] === '' || config[key] === undefined) delete config[key];
+        this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+      });
+      this.append(this._form);
+    }
+
+    // a row written before there were three looks says true or false
+    const look = PICTURES[String(this._config.picture ?? 'panels')] || 'panels';
+    this._form.hass = this._hass;
+    this._form.data = { secondary_info: 'scene', animate: true, ...this._config, picture: look };
+    this._form.schema = rowSchema(look);
+  }
+}
+
 if (!customElements.get(CARD)) {
   customElements.define(CARD, NanoleafAuroraCard);
   customElements.define(`${CARD}-editor`, NanoleafAuroraCardEditor);
   customElements.define(ROW_TAG, NanoleafAuroraRow);
+  customElements.define(`${ROW_TAG}-editor`, NanoleafAuroraRowEditor);
   window.customCards = window.customCards || [];
   window.customCards.push({ type: CARD, name: 'Nanoleaf Aurora', description: 'The panels lit as the scene moves, with the controller\'s scenes to start, edit, copy, rename and delete.', preview: true, documentationURL: 'https://github.com/katbyte/nanoleaf-aurora-taproot-ha' });
 }

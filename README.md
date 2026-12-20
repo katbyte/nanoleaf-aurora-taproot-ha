@@ -68,6 +68,8 @@ entities:
     name: leaf top
 ```
 
+Add it in YAML as above. After that, every option is in the dashboard editor: edit the card, then the row's pencil.
+
 | Option | Default | What it does |
 | --- | --- | --- |
 | `picture` | `panels` | `colours` shows the light's icon going through the scene's colours, and `icon` shows it in one colour. |
