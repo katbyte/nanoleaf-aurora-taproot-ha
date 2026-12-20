@@ -12,6 +12,14 @@ This integration does not need the taproot program: everything taproot does is b
 
 It is for the original Nanoleaf Aurora Light Panels (model NL22), and replaces Home Assistant's own Nanoleaf integration for them. It comes with its own dashboard card.
 
+<img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/card.gif" width="420" alt="The card: a controller's panels drawn where they sit and lit as its scene plays, with its scenes below">
+
+**The card**: your panels drawn where they sit, lit as the scene plays, with every scene on the controller to start, edit, copy, rename and delete.
+
+<img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/rows.gif" width="464" alt="The row in its three looks: the panels lit as the scene plays, the icon going through the scene's colours, and the icon in one colour">
+
+**The row**, for any entities card, in three looks: the panels lit as the scene plays, the icon going through the scene's colours, or the icon in one colour.
+
 ## What it adds
 
 - **The panels as a light**, with their scenes as effects, and a button to flash them.
@@ -22,7 +30,7 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22), and replaces H
 - **A changes event** for automations, when a scene starts, the power or brightness changes, or the panels are turned, wherever it was done. Nothing polls for it.
 - **A card**: the panels drawn where they sit and lit as the scene moves, with the scenes to start, edit, copy, rename and delete.
 - **A scene editor** in the card: pick the motion, colours and options, and watch it on your panels' layout before saving.
-- **A row** for the entities card, with the light's own panels lit as the scene moves.
+- **A row** for the entities card, in three looks: the light's own panels lit as the scene moves, its icon going through the scene's colours, or its icon in one colour.
 - **Its own icon** for the lights, in the colour of the scene that is playing.
 
 Scenes are handled by taproot's rules. A scene is sent exactly as it was read. The controller is backed up before any write, and the scene is read back after. A different scene of the same name is only replaced when asked.
@@ -50,7 +58,7 @@ The card is served by the integration, so there is no resource to add.
 
 ## The row
 
-A row for the entities card: the light's panels, small and lit as the scene moves, with what is playing under its name. The picture is turned and mirrored as the card shows that light.
+A row for the entities card, with what is playing under the light's name. `picture` picks its look: the panels, turned and mirrored as the card shows that light, the icon going through the scene's colours, or the icon in one colour.
 
 ```yaml
 type: entities

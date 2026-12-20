@@ -10,3 +10,7 @@ ul-indent:
 
 # MD013: maximum line length - one line per paragraph and per bullet here, however long
 line-length: false
+
+# MD033: no inline HTML - but an image, which needs it to be shown at its size rather than the page's width
+no-inline-html:
+  allowed_elements: [img]
