@@ -150,3 +150,16 @@ async def test_a_playing_scene_gives_the_light_its_colour(hass: HomeAssistant, s
     await hass.services.async_call("light", "turn_on", {"entity_id": LIGHT, "hs_color": (120, 50)}, blocking=True)
     await hass.async_block_till_done()
     assert hass.states.get(LIGHT).attributes[ATTR_HS_COLOR] == (120, 50)
+
+
+async def test_a_scene_already_playing_is_not_started_over(hass: HomeAssistant, setup: MockConfigEntry, fake: FakeController) -> None:
+    # as a Home Assistant scene sets it: the effect, and the white core reported while it played
+    before = len(fake.writes())
+    await hass.services.async_call("light", "turn_on", {"entity_id": LIGHT, ATTR_EFFECT: "kt Northern Lights", ATTR_HS_COLOR: (0, 0)}, blocking=True)
+    assert [r.path for r in fake.writes()[before:] if r.path.startswith("/effects")] == []
+    assert fake.state["colorMode"] == "effect"
+
+    other = next(name for name in fake.names() if name != "kt Northern Lights")
+    await hass.services.async_call("light", "turn_on", {"entity_id": LIGHT, ATTR_EFFECT: other, ATTR_HS_COLOR: (0, 0)}, blocking=True)
+    assert fake.selected == other
+    assert fake.state["colorMode"] == "effect"

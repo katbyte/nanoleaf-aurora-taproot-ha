@@ -127,7 +127,9 @@ class AuroraLight(AuroraEntity, LightEntity, RestoreEntity):
             if effect and effect != EFFECT_OFF:
                 if effect not in self.effect_list:
                     raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_such_scene", translation_placeholders={"scene": effect})
-                await client.select_effect(effect)
+                # the scene playing is left to play: asking again would start it over, as a Home Assistant scene does each time it is set
+                if not (was_on and effect == self.effect):
+                    await client.select_effect(effect)
             elif (hs := kwargs.get(ATTR_HS_COLOR)) is not None:
                 await client.set_hue(round(hs[0]) % 360)
                 await client.set_saturation(round(hs[1]))
