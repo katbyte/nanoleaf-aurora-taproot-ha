@@ -12,7 +12,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .api import AuroraError
-from .const import DOMAIN, RESERVED_EFFECTS
+from .const import CONF_SCENE_COLOUR, DOMAIN, RESERVED_EFFECTS
 from .coordinator import AuroraConfigEntry, AuroraCoordinator, AuroraData
 from .entity import AuroraEntity
 
@@ -35,6 +35,8 @@ def to_controller(brightness: float) -> int:
 class AuroraLight(AuroraEntity, LightEntity, RestoreEntity):
     _attr_name = None
     _attr_translation_key = "panels"
+    # a triangle of panels, from the card's script; icons.json takes only Material Design Icons. An icon set in the entity's settings wins
+    _attr_icon = "nanoleaf-aurora:panels"
     _attr_supported_color_modes = {ColorMode.HS, ColorMode.COLOR_TEMP}
     _attr_supported_features = LightEntityFeature.EFFECT | LightEntityFeature.TRANSITION
 
@@ -72,6 +74,9 @@ class AuroraLight(AuroraEntity, LightEntity, RestoreEntity):
 
     @property
     def hs_color(self) -> tuple[float, float]:
+        # the controller keeps the last single colour while a scene plays, so a scene's own is the truer one, and tints the icon to match
+        if self.coordinator.config_entry.options.get(CONF_SCENE_COLOUR, True) and (effect := self.effect) != EFFECT_OFF and (scene := self._data.scene(effect)) and (colour := scene.colour):
+            return colour
         return float(self._data.value("hue", 0)), float(self._data.value("sat", 0))
 
     @property

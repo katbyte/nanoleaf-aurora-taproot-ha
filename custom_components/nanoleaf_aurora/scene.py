@@ -286,6 +286,19 @@ class Scene:
         return [c for c in value if isinstance(c, dict)]
 
     @property
+    def colour(self) -> tuple[float, float] | None:
+        """The one colour the scene is shown as, hue and saturation: its second, as the first is often a backdrop. The card picks the same."""
+        palette = self.palette
+        if not palette:
+            return None
+
+        c = palette[min(1, len(palette) - 1)]
+        hue, sat = c.get("hue"), c.get("saturation")
+        if not isinstance(hue, int | float) or not isinstance(sat, int | float):
+            return None
+        return float(hue), float(sat)
+
+    @property
     def options(self) -> dict[str, Any]:
         """The settings of the motion the scene runs, by name."""
         value = self.value(FIELD_PLUGIN_OPTIONS)

@@ -57,6 +57,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AuroraConfigEntry) -> bo
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.start_listening()
     entry.async_on_unload(coordinator.async_add_listener(_follow_firmware(hass, coordinator)))
+    entry.async_on_unload(entry.add_update_listener(_options_changed))
     _warn_of_core(hass, entry)
     async_dispatcher_send(hass, SIGNAL_CONTROLLERS)
 
@@ -84,6 +85,11 @@ def _follow_firmware(hass: HomeAssistant, coordinator: AuroraCoordinator) -> CAL
             registry.async_update_device(device.id, sw_version=version)
 
     return check
+
+
+async def _options_changed(hass: HomeAssistant, entry: AuroraConfigEntry) -> None:
+    """Shows a changed option at once: the entities say again what they are."""
+    entry.runtime_data.async_update_listeners()
 
 
 @callback

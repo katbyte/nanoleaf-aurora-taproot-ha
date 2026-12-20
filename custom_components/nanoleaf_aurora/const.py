@@ -10,6 +10,8 @@ MODEL: Final = "NL22"
 PORT: Final = 16021
 
 CONF_DEVICE_NAME: Final = "device_name"
+# an option on each controller: while a scene plays, the light's colour is the scene's, so its icon matches; off, it is the last single colour
+CONF_SCENE_COLOUR: Final = "scene_colour"
 
 # how long the controller hands out a token after its button is held, and how often to ask
 PAIR_FOR: Final = 300

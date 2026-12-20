@@ -11,9 +11,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from custom_components.nanoleaf_aurora import FRONTEND
 from custom_components.nanoleaf_aurora.const import CARD_FILE, CARD_URL
-from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_EFFECT, ATTR_EFFECT_LIST, ATTR_TRANSITION
+from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_EFFECT, ATTR_EFFECT_LIST, ATTR_HS_COLOR, ATTR_TRANSITION
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 
 from .conftest import entry_for
@@ -125,3 +126,27 @@ async def test_the_card_address_changes_with_the_card(hass: HomeAssistant, fake:
     stamp = hashlib.sha256((FRONTEND / CARD_FILE).read_bytes()).hexdigest()[:12]
     added.assert_called_once_with(hass, f"{CARD_URL}?v={stamp}")
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_playing_scene_gives_the_light_its_colour(hass: HomeAssistant, setup: MockConfigEntry, fake: FakeController) -> None:
+    # the controller still says the last single colour, white; the scene's second colour is what it is shown as
+    state = hass.states.get(LIGHT)
+    assert state.attributes[ATTR_EFFECT] == "kt Northern Lights"
+    assert state.attributes[ATTR_HS_COLOR] == (182, 100)
+
+    result = await hass.config_entries.options.async_init(setup.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"scene_colour": False})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert hass.states.get(LIGHT).attributes[ATTR_HS_COLOR] == (0, 0)
+
+    result = await hass.config_entries.options.async_init(setup.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], {"scene_colour": True})
+    await hass.async_block_till_done()
+    assert hass.states.get(LIGHT).attributes[ATTR_HS_COLOR] == (182, 100)
+
+    # a single colour is the controller's own
+    await hass.services.async_call("light", "turn_on", {"entity_id": LIGHT, "hs_color": (120, 50)}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(LIGHT).attributes[ATTR_HS_COLOR] == (120, 50)

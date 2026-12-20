@@ -22,6 +22,8 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22), and replaces H
 - **A changes event** for automations, when a scene starts, the power or brightness changes, or the panels are turned, wherever it was done. Nothing polls for it.
 - **A card**: the panels drawn where they sit and lit as the scene moves, with the scenes to start, edit, copy, rename and delete.
 - **A scene editor** in the card: pick the motion, colours and options, and watch it on your panels' layout before saving.
+- **A row** for the entities card, with the light's own panels lit as the scene moves.
+- **Its own icon** for the lights, in the colour of the scene that is playing.
 
 Scenes are handled by taproot's rules. A scene is sent exactly as it was read. The controller is backed up before any write, and the scene is read back after. A different scene of the same name is only replaced when asked.
 
@@ -45,6 +47,32 @@ rows: 6
 ```
 
 The card is served by the integration, so there is no resource to add.
+
+## The row
+
+A row for the entities card: the light's panels, small and lit as the scene moves, with what is playing under its name. The picture is turned and mirrored as the card shows that light.
+
+```yaml
+type: entities
+entities:
+  - type: custom:nanoleaf-aurora-row
+    entity: light.main_top_leaf
+    name: leaf top
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `picture` | `true` | `false` shows the light's icon instead of its panels. |
+| `animate` | `true` | `false` keeps the picture still. |
+| `secondary_info` | `scene` | What is under the name: `scene`, `brightness`, `last-changed`, `last-updated`, `entity-id` or `none`. |
+| `tap_action` | the light's details | What a tap does, as on Home Assistant's own rows. |
+| `name`, `icon` | the light's | |
+
+## Options
+
+Each controller has one, under **Configure** on its entry: **Show the playing scene's colour**. On by default, a light playing a scene takes the scene's colour, so its icon on any dashboard matches. Off, it keeps the last single colour the panels were set to.
+
+The lights' icon is a triangle of panels. Change it in the light's settings like any other.
 
 ## Actions
 

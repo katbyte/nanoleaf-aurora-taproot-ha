@@ -18,7 +18,7 @@ ignore = [
   "TC001", "TC002", "TC003",            # imports stay where they are read, as in Home Assistant's own code
   "TRY003", "EM101", "EM102",           # an error's words are written where it is raised
   "ANN401",                             # JSON from a controller is Any until it is checked
-  "ARG001", "ARG002",                   # Home Assistant's callbacks and pytest's fixtures take arguments that go unused
+  "ARG001", "ARG002", "ARG004",         # Home Assistant's callbacks and pytest's fixtures take arguments that go unused
   "FBT001", "FBT002", "FBT003",         # Home Assistant's own signatures pass plain flags
   "N818",                               # CannotConnect and NotPairing are Home Assistant's names for these
   "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004",  # branchy code and plain numbers are allowed

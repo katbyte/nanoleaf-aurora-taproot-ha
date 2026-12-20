@@ -10,7 +10,7 @@ from typing import Any
 
 import probatio
 
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_TOKEN
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
@@ -19,7 +19,7 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from . import const
 from .api import AuroraError, CannotConnect, Client, NotPairing, StatusError
-from .const import CONF_DEVICE_NAME, DOMAIN, MODEL, PORT
+from .const import CONF_DEVICE_NAME, CONF_SCENE_COLOUR, DOMAIN, MODEL, PORT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,6 +33,11 @@ class AuroraConfigFlow(ConfigFlow, domain=DOMAIN):
         self._device_name = ""
         self._token = ""
         self._pairing: asyncio.Task[str] | None = None
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return AuroraOptionsFlow()
 
     def _client(self, token: str = "") -> Client:
         return Client(async_get_clientsession(self.hass), self._host, token)
@@ -186,3 +191,14 @@ class AuroraConfigFlow(ConfigFlow, domain=DOMAIN):
         """Stops asking for a token when the flow is closed."""
         if self._pairing and not self._pairing.done():
             self._pairing.cancel()
+
+
+class AuroraOptionsFlow(OptionsFlow):
+    """What can be changed for a controller after it is set up."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        schema = probatio.Schema({probatio.Required(CONF_SCENE_COLOUR, default=self.config_entry.options.get(CONF_SCENE_COLOUR, True)): bool})
+        return self.async_show_form(step_id="init", data_schema=schema)

@@ -1,5 +1,18 @@
 // The Nanoleaf Aurora card: a controller's panels drawn where they sit and lit as its scene moves, and its scenes to start, edit, copy,
-// rename and delete. Served by the integration, so there is nothing else to install.
+// rename and delete. Also a row for the entities card, and the lights' icon. Served by the integration, so there is nothing else to install.
+
+// The lights' icon, nanoleaf-aurora:panels, a triangle of panels. First thing in the file: Home Assistant only finds an icon from a set that
+// is already there when it first draws it, and never looks again.
+{
+  // an outline and a middle panel in one path: Home Assistant draws an icon's second path in a colour of its own, not the light's
+  const PANELS = { path: 'M12 2.06 L22.77 20 H1.23 Z M12 5.94 L4.77 18 H19.23 Z M9.47 12.57 H14.53 L12 16.79 Z', viewBox: '0 0 24 24' };
+  const getIcon = async (name) => (name === 'panels' ? PANELS : { path: '' });
+  window.customIconsets = window.customIconsets || {};
+  window.customIconsets['nanoleaf-aurora'] = getIcon;
+  // the icon picker lists the icons of a set it is told about this way
+  window.customIcons = window.customIcons || {};
+  window.customIcons['nanoleaf-aurora'] = { getIcon, getIconList: async () => [{ name: 'panels', keywords: ['nanoleaf', 'aurora'] }] };
+}
 
 const DOMAIN = 'nanoleaf_aurora';
 const CARD = 'nanoleaf-aurora-card';
@@ -1812,9 +1825,245 @@ class NanoleafAuroraCardEditor extends HTMLElement {
   }
 }
 
+// ---- the row -------------------------------------------------------------------------------------------------------------------------
+
+// A row for the entities card: the light's own panels, small and lit as the scene moves, what is playing, and Home Assistant's own switch.
+const ROW_TAG = 'nanoleaf-aurora-row';
+const SECONDARY = ['scene', 'last-changed', 'last-updated', 'brightness', 'entity-id', 'none'];
+
+// one subscription for every row on the page, however many there are
+const feed = { listeners: new Set(), controllers: [], received: false, unsubscribe: null };
+
+function follow(hass, listener) {
+  feed.listeners.add(listener);
+  if (feed.received) listener(feed.controllers);
+  if (!feed.unsubscribe) {
+    const tell = (msg) => {
+      feed.received = true;
+      feed.controllers = msg.controllers || [];
+      for (const l of feed.listeners) l(feed.controllers);
+    };
+    const sub = hass.connection.subscribeMessage(tell, { type: `${DOMAIN}/subscribe` });
+    feed.unsubscribe = sub;
+    sub.catch(() => { if (feed.unsubscribe === sub) feed.unsubscribe = null; });
+  }
+
+  return () => {
+    feed.listeners.delete(listener);
+    if (feed.listeners.size > 0 || !feed.unsubscribe) return;
+    feed.unsubscribe.then((stop) => stop()).catch(() => {});
+    feed.unsubscribe = null;
+    feed.received = false;
+  };
+}
+
+// Home Assistant's own row parts (the switch, the icon, the time) load with its first entity row; asked for here, as these may be the only rows
+let partsAsked = false;
+function askForParts(entity) {
+  if (partsAsked || customElements.get('ha-entity-toggle')) return;
+  partsAsked = true;
+  window.loadCardHelpers?.().then((helpers) => helpers.createRowElement({ entity })).catch(() => {});
+}
+
+const ROW_STYLE = `
+:host { display: block; --nla-row-off: color-mix(in srgb, var(--primary-text-color, #212121) 16%, transparent); }
+.row { display: flex; align-items: center; min-height: 40px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: start; }
+button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 2px; border-radius: 8px; }
+.pic { flex: 0 0 40px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
+.pic svg { width: 40px; height: 40px; }
+.pic polygon { fill: var(--nla-row-off); stroke: var(--card-background-color, var(--ha-card-background, #fff)); stroke-linejoin: round; }
+.info { flex: 1 1 30%; min-width: 0; padding-inline: 16px 8px; }
+.info, .info > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.secondary { color: var(--secondary-text-color); }
+ha-entity-toggle { flex: none; margin-inline-start: 8px; }
+[hidden] { display: none !important; }
+`;
+
+class NanoleafAuroraRow extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._ctl = null;
+    this._visible = true;
+    this._frame = this._frame.bind(this);
+    this._receive = this._receive.bind(this);
+  }
+
+  setConfig(config) {
+    if (!config?.entity) throw new Error('Pick an Aurora light for the row');
+    const secondary = config.secondary_info ?? 'scene';
+    if (!SECONDARY.includes(secondary)) throw new Error(`secondary_info is one of ${SECONDARY.join(', ')}`);
+
+    this._config = { picture: true, animate: true, ...config, secondary_info: secondary };
+    this._sig = {};
+    this._follow();
+    this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._root) this._build();
+    this._follow();
+    this._update();
+  }
+
+  connectedCallback() {
+    if (!this._root) this._build();
+    this._follow();
+    this._observer = new IntersectionObserver((seen) => { this._visible = seen.some((e) => e.isIntersecting); });
+    this._observer.observe(this);
+    this._raf = requestAnimationFrame(this._frame);
+  }
+
+  disconnectedCallback() {
+    if (this._stop) { this._stop(); this._stop = null; }
+    if (this._observer) this._observer.disconnect();
+    cancelAnimationFrame(this._raf);
+  }
+
+  // the picture needs the layout and scenes, which come from the integration; a row with just the icon needs nothing more
+  _follow() {
+    if (!this._hass || !this.isConnected || this._stop || !this._config || this._config.picture === false) return;
+    this._stop = follow(this._hass, this._receive);
+  }
+
+  _receive(controllers) {
+    this._ctl = controllers.find((c) => c.entities && c.entities.light === this._config.entity) || null;
+    this._update();
+  }
+
+  _build() {
+    askForParts(this._config?.entity);
+    const root = this.shadowRoot;
+    root.replaceChildren(h('style', { text: ROW_STYLE }));
+
+    this._badge = document.createElement('state-badge');
+    this._svg = s('svg', { 'aria-hidden': 'true', preserveAspectRatio: 'xMidYMid meet' });
+    this._pic = h('button', { class: 'pic', type: 'button', onclick: () => this._tap() }, this._badge, this._svg);
+    this._nameEl = h('span', { class: 'name' });
+    this._text = h('span');
+    this._time = document.createElement('ha-relative-time');
+    this._second = h('span', { class: 'secondary' }, this._text, this._time);
+    this._info = h('button', { class: 'info', type: 'button', onclick: () => this._tap() }, this._nameEl, this._second);
+    this._toggle = document.createElement('ha-entity-toggle');
+    this._root = h('div', { class: 'row' }, this._pic, this._info, this._toggle);
+    root.append(this._root);
+  }
+
+  // a tap does what the row's tap_action says, the light's details by default, as on Home Assistant's own rows
+  _tap() {
+    const config = { entity: this._config.entity, tap_action: this._config.tap_action || { action: 'more-info' } };
+    this.dispatchEvent(new CustomEvent('hass-action', { detail: { config, action: 'tap' }, bubbles: true, composed: true }));
+  }
+
+  _update() {
+    if (!this._root || !this._config || !this._hass) return;
+    const config = this._config;
+    const stateObj = this._hass.states[config.entity];
+    const name = config.name || stateObj?.attributes.friendly_name || config.entity;
+    this._nameEl.textContent = name;
+    this._pic.setAttribute('aria-label', `Open ${name}`);
+    this._toggle.hidden = !stateObj;
+    if (stateObj) { this._toggle.hass = this._hass; this._toggle.stateObj = stateObj; }
+    this._secondary(stateObj);
+
+    const ctl = this._ctl;
+    const drawn = config.picture !== false && !!ctl?.layout;
+    this._badge.hidden = drawn;
+    this._svg.toggleAttribute('hidden', !drawn);
+    if (!drawn) {
+      this._light = null;
+      this._badge.hass = this._hass;
+      this._badge.stateObj = stateObj;
+      this._badge.stateColor = true;
+      this._badge.overrideIcon = config.icon;
+      return;
+    }
+
+    // turned and mirrored as the card shows this light in this browser
+    const view = stored(`${CARD}-view-${config.entity}`) || { turn: Number(config.turn) || 0, flip: !!config.mirror };
+    const sig = JSON.stringify([ctl.layout, ctl.orientation, view]);
+    if (this._sig.layout !== sig) {
+      this._sig.layout = sig;
+      this._place(place(ctl, view));
+    }
+    this._light = ctl.reachable && !ctl.upgrading ? lighting(ctl) : null;
+    // brighter than the card's picture, as a small one dimmed as far reads as off
+    this._level = 0.35 + 0.65 * (ctl.brightness / 100);
+    this._draw(performance.now() / 1000, true);
+  }
+
+  // under the name: what is playing and how bright by default, or what Home Assistant's own rows offer
+  _secondary(stateObj) {
+    const mode = this._config.secondary_info;
+    this._second.hidden = mode === 'none';
+    let text = '';
+    let since = null;
+    if (!stateObj || stateObj.state === 'unavailable') text = 'Unavailable';
+    else if (mode === 'entity-id') text = stateObj.entity_id;
+    else if (mode === 'last-changed') since = stateObj.last_changed;
+    else if (mode === 'last-updated') since = stateObj.last_updated;
+    else if (stateObj.state !== 'on') {
+      text = 'Off';
+      if (mode === 'scene') { text = 'Off · '; since = stateObj.last_changed; }
+    } else {
+      const pct = `${Math.round(((stateObj.attributes.brightness || 0) * 100) / 255)}%`;
+      const effect = stateObj.attributes.effect;
+      const what = effect && effect !== 'off' ? effect : stateObj.attributes.color_mode === 'color_temp' ? 'White' : 'Colour';
+      text = mode === 'brightness' ? pct : `${what} · ${pct}`;
+    }
+
+    this._text.textContent = text;
+    this._time.hidden = !since;
+    if (since) {
+      this._time.hass = this._hass;
+      this._time.datetime = since;
+      this._time.capitalize = !text;
+    }
+  }
+
+  _place(placed) {
+    this._svg.replaceChildren();
+    this._tiles = [];
+    if (!placed) return;
+
+    this._svg.setAttribute('viewBox', placed.viewBox);
+    for (const p of placed.panels) {
+      // a wide seam in the card's own colour, so the panels still read as panels this small
+      const tile = s('polygon', { points: p.path, 'stroke-width': (p.side * 0.08).toFixed(1) });
+      this._svg.append(tile);
+      this._tiles.push({ panel: p, tile, fill: '' });
+    }
+  }
+
+  _draw(t, force) {
+    const lit = this._light;
+    if (!this._tiles || (!force && !lit)) return;
+    for (const one of this._tiles) {
+      // unlit panels take their colour from the theme
+      const fill = lit ? css(mix(OFF, lit(t, one.panel), this._level)) : '';
+      if (one.fill === fill) continue;
+      one.fill = fill;
+      one.tile.style.fill = fill;
+    }
+  }
+
+  _frame(now) {
+    this._raf = requestAnimationFrame(this._frame);
+    // as the card: thirty a second at most, nothing out of sight, and a still picture for those who ask for less motion or set animate: false
+    if (document.hidden || now - (this._last || 0) < 33) return;
+    this._last = now;
+    if (!this._visible || !this._light || this._config.animate === false) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    this._draw(now / 1000, false);
+  }
+}
+
 if (!customElements.get(CARD)) {
   customElements.define(CARD, NanoleafAuroraCard);
   customElements.define(`${CARD}-editor`, NanoleafAuroraCardEditor);
+  customElements.define(ROW_TAG, NanoleafAuroraRow);
   window.customCards = window.customCards || [];
   window.customCards.push({ type: CARD, name: 'Nanoleaf Aurora', description: 'The panels lit as the scene moves, with the controller\'s scenes to start, edit, copy, rename and delete.', preview: true, documentationURL: 'https://github.com/katbyte/nanoleaf-aurora-taproot-ha' });
 }

@@ -58,6 +58,19 @@
       "wrong_controller": "That address is a different controller."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "scene_colour": "Show the playing scene's colour"
+        },
+        "data_description": {
+          "scene_colour": "While a scene plays, the light's colour is the scene's, so its icon on dashboards matches. Off, it is the last single colour the panels were set to."
+        }
+      }
+    }
+  },
   "entity": {
     "light": {
       "panels": {
