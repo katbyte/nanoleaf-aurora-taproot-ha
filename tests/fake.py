@@ -57,6 +57,8 @@ class FakeController:
         self.orientation: dict[str, int] = self.info["panelLayout"]["globalOrientation"]
         self.layout: dict[str, Any] = self.info["panelLayout"]["layout"]
         self.rhythm: dict[str, Any] = self.info["rhythm"]
+        # how many pieces an answer is sent in, with a pause between, as a real controller's longer answers arrive
+        self.pieces = 1
 
         self.firmware: dict[str, Any] = {}
         self.triggered = 0
@@ -165,7 +167,19 @@ class FakeController:
         if answer is None:
             return web.Response(status=status)
         text = answer if isinstance(answer, str) else json.dumps(answer, separators=(",", ":"))
-        return web.Response(status=status, text=text, content_type="application/json")
+        if self.pieces <= 1:
+            return web.Response(status=status, text=text, content_type="application/json")
+
+        data = text.encode()
+        res = web.StreamResponse(status=status, headers={"Content-Type": "application/json"})
+        res.content_length = len(data)
+        await res.prepare(request)
+        size = -(-len(data) // self.pieces)
+        for start in range(0, len(data), size):
+            await res.write(data[start : start + size])
+            await asyncio.sleep(0.02)
+        await res.write_eof()
+        return res
 
     def _new_token(self, method: str) -> web.Response:
         if method != "POST":

@@ -51,7 +51,7 @@
       "already_configured": "This controller is already connected.",
       "already_in_progress": "This controller is already being connected.",
       "cannot_connect": "The controller stopped answering.",
-      "not_a_controller": "Something answered, but not as a Nanoleaf controller.",
+      "not_a_controller": "Something answered, but not as a Nanoleaf controller: {error}",
       "not_aurora": "This is not an Aurora Light Panels controller (NL22). Home Assistant's own Nanoleaf integration handles the other models.",
       "reauth_successful": "Connected again.",
       "reconfigure_successful": "The address is changed.",

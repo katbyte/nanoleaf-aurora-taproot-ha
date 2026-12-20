@@ -22,6 +22,14 @@ async def test_reads(client: Client, fake: FakeController) -> None:
     assert {p["name"] for p in await client.plugins()} >= {"Wheel", "Flow", "Burst"}
 
 
+async def test_an_answer_in_pieces_is_read_whole(client: Client, fake: FakeController) -> None:
+    # a real controller's longer answers come in more than one piece; reading only the first broke setting one up
+    fake.pieces = 3
+    info = await client.info()
+    assert info["serialNo"] == fake.info["serialNo"]
+    assert [s.name for s in await client.effects()] == fake.names()
+
+
 async def test_a_token_needs_the_button(fake: FakeController, session: aiohttp.ClientSession) -> None:
     client = Client(session, fake.host)
     with pytest.raises(NotPairing):

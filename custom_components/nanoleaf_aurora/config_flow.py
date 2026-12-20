@@ -157,12 +157,17 @@ class AuroraConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="pair_timeout", last_step=False)
 
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        # a flow that stops here hands its token back, and says why: the stop's words alone did not say enough to put it right
         try:
             info = await self._client(self._token).info()
-        except CannotConnect:
+        except CannotConnect as err:
+            _LOGGER.warning("reading the controller after pairing: %s", err)
+            await self._drop_token()
             return self.async_abort(reason="cannot_connect")
-        except AuroraError:
-            return self.async_abort(reason="not_a_controller")
+        except AuroraError as err:
+            _LOGGER.warning("reading the controller after pairing: %s", err)
+            await self._drop_token()
+            return self.async_abort(reason="not_a_controller", description_placeholders={"error": str(err)})
         if info.get("model") != MODEL:
             await self._drop_token()
             return self.async_abort(reason="not_aurora")

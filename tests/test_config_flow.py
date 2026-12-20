@@ -162,3 +162,28 @@ async def test_closing_the_flow_stops_asking(hass: HomeAssistant, fake: FakeCont
     await asyncio.sleep(0.1)
     assert len([r for r in fake.requests if r.path == "/new"]) == asked
     assert not fake.tokens
+
+
+async def test_a_setup_that_stops_says_why_and_hands_back_its_token(hass: HomeAssistant, fake: FakeController) -> None:
+    before = set(fake.tokens)
+    fake.fail("GET", "/", 500)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_HOST: fake.host})
+    fake.pair()
+    await hass.async_block_till_done()
+    result = await hass.config_entries.flow.async_configure(result["flow_id"])
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "not_a_controller"
+    assert "HTTP 500" in result["description_placeholders"]["error"]
+    assert fake.tokens == before
+
+
+async def test_a_long_answer_in_pieces_sets_up(hass: HomeAssistant, fake: FakeController) -> None:
+    # the controller that would not set up: its first answer came in two pieces
+    fake.pieces = 3
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_HOST: fake.host})
+    fake.pair()
+    await hass.async_block_till_done()
+    result = await hass.config_entries.flow.async_configure(result["flow_id"])
+    assert result["type"] is FlowResultType.CREATE_ENTRY

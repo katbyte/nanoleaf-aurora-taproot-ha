@@ -106,6 +106,16 @@ def host_port(host: str) -> str:
     return f"{h}:{PORT}"
 
 
+async def _whole(res: aiohttp.ClientResponse, shown: str) -> bytes:
+    """The whole answer, however many pieces it arrives in; a read takes only what has arrived so far. Over MAX_ANSWER is an AuroraError."""
+    out = bytearray()
+    async for piece in res.content.iter_chunked(64 << 10):
+        out += piece
+        if len(out) > MAX_ANSWER:
+            raise AuroraError(f"{shown}: the answer is over {MAX_ANSWER} bytes")
+    return bytes(out)
+
+
 class Client:
     """Talks to one controller. With dry_run set, every write is handed to it instead of sent, and reads go as usual."""
 
@@ -140,12 +150,10 @@ class Client:
                 if res.status < 200 or res.status > 299:
                     preview = (await res.content.read(300)).decode(errors="replace").strip()
                     raise StatusError(method, shown, res.status, preview)
-                data = await res.content.read(MAX_ANSWER + 1)
+                data = await _whole(res, f"{method} {shown}")
         except (aiohttp.ClientError, TimeoutError, OSError) as err:
             # the error may carry the url, and with it the token: keep what went wrong and drop where
             raise CannotConnect(f"{method} {shown} on {self.host}: {type(err).__name__}") from None
-        if len(data) > MAX_ANSWER:
-            raise AuroraError(f"{method} {shown}: the answer is over {MAX_ANSWER} bytes")
 
         return data.decode("utf-8", errors="replace")
 
