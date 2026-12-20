@@ -1789,6 +1789,24 @@ class SceneEditor {
 
 // ---- the card's settings, in the dashboard editor ------------------------------------------------------------------------------------
 
+// the same settings, whatever order they were written in
+function same(a, b) {
+  const plain = (v) => (Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.keys(v).sort().map((k) => [k, plain(v[k])]) : v);
+  return JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+}
+
+// What an editor's form sends back, as the card or row keeps it: an emptied field is left out so its default applies, a default the config
+// never set stays unset, and null when nothing changed, so that opening an editor does not offer to save.
+function edited(before, value, defaults) {
+  const after = { ...before };
+  for (const [key, v] of Object.entries(value)) {
+    if (v === undefined || v === null || v === '') { delete after[key]; continue; }
+    if (!(key in before) && key in defaults && same(defaults[key], v)) continue;
+    after[key] = v;
+  }
+  return same(after, before) ? null : after;
+}
+
 const SCHEMA = [
   { name: 'entity', required: true, selector: { entity: { domain: 'light', integration: DOMAIN } } },
   { name: 'name', selector: { text: {} } },
@@ -1798,6 +1816,7 @@ const SCHEMA = [
   ] },
 ];
 const LABELS = { entity: 'Aurora light', name: 'Name', rows: 'Scenes shown before it scrolls', stage_height: 'Picture height' };
+const CARD_DEFAULTS = { rows: 6, stage_height: 220 };
 
 class NanoleafAuroraCardEditor extends HTMLElement {
   setConfig(config) {
@@ -1815,12 +1834,13 @@ class NanoleafAuroraCardEditor extends HTMLElement {
       this._form = document.createElement('ha-form');
       this._form.computeLabel = (field) => LABELS[field.name] || field.name;
       this._form.addEventListener('value-changed', (e) => {
-        this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: e.detail.value }, bubbles: true, composed: true }));
+        const config = edited(this._config, e.detail.value || {}, CARD_DEFAULTS);
+        if (config) this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
       });
       this.append(this._form);
     }
     this._form.hass = this._hass;
-    this._form.data = { rows: 6, stage_height: 220, ...this._config };
+    this._form.data = { ...CARD_DEFAULTS, ...this._config };
     this._form.schema = SCHEMA;
   }
 }
@@ -2099,6 +2119,7 @@ class NanoleafAuroraRow extends HTMLElement {
 const ROW_LABELS = { entity: 'Aurora light', picture: 'Look', name: 'Name', icon: 'Icon', secondary_info: 'Under the name', animate: 'Moves with the scene', tap_action: 'Tap action' };
 const ROW_HELP = { picture: "Panels: the light's panels, lit as the scene plays. Colours: its icon, going through the scene's colours. Icon: its icon in one colour.", animate: 'Off keeps it still.' };
 const LOOKS = [{ value: 'panels', label: 'Panels' }, { value: 'colours', label: 'Colours' }, { value: 'icon', label: 'Icon' }];
+const ROW_DEFAULTS = { picture: 'panels', secondary_info: 'scene', animate: true, tap_action: { action: 'more-info' } };
 const UNDER = [
   { value: 'scene', label: 'Scene and brightness' },
   { value: 'brightness', label: 'Brightness' },
@@ -2141,10 +2162,11 @@ class NanoleafAuroraRowEditor extends HTMLElement {
       this._form.computeLabel = (field) => ROW_LABELS[field.name] || field.name;
       this._form.computeHelper = (field) => ROW_HELP[field.name];
       this._form.addEventListener('value-changed', (e) => {
-        // an option emptied is left out, so the row's own default applies
-        const config = { ...this._config, ...e.detail.value };
-        for (const key of Object.keys(config)) if (config[key] === '' || config[key] === undefined) delete config[key];
-        this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+        const value = { ...e.detail.value };
+        // a look written as true or false stays so while it is still the look picked
+        if ('picture' in this._config && PICTURES[String(this._config.picture)] === value.picture) value.picture = this._config.picture;
+        const config = edited(this._config, value, ROW_DEFAULTS);
+        if (config) this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
       });
       this.append(this._form);
     }
@@ -2152,7 +2174,7 @@ class NanoleafAuroraRowEditor extends HTMLElement {
     // a row written before there were three looks says true or false
     const look = PICTURES[String(this._config.picture ?? 'panels')] || 'panels';
     this._form.hass = this._hass;
-    this._form.data = { secondary_info: 'scene', animate: true, ...this._config, picture: look };
+    this._form.data = { ...ROW_DEFAULTS, ...this._config, picture: look };
     this._form.schema = rowSchema(look);
   }
 }
