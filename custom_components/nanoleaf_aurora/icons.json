@@ -1,0 +1,70 @@
+{
+  "entity": {
+    "button": {
+      "backup": {
+        "default": "mdi:content-save-all"
+      }
+    },
+    "number": {
+      "orientation": {
+        "default": "mdi:rotate-right"
+      }
+    },
+    "switch": {
+      "buttons": {
+        "default": "mdi:gesture-tap-button",
+        "state": {
+          "off": "mdi:lock"
+        }
+      },
+      "fade": {
+        "default": "mdi:transition"
+      },
+      "recovery": {
+        "default": "mdi:power-plug"
+      }
+    },
+    "select": {
+      "rhythm_source": {
+        "default": "mdi:microphone",
+        "state": {
+          "aux": "mdi:audio-input-stereo-minijack"
+        }
+      }
+    },
+    "event": {
+      "changes": {
+        "default": "mdi:bell-ring-outline"
+      }
+    }
+  },
+  "services": {
+    "backup": {
+      "service": "mdi:content-save-all"
+    },
+    "restore": {
+      "service": "mdi:backup-restore"
+    },
+    "copy_scene": {
+      "service": "mdi:content-copy"
+    },
+    "push_scene": {
+      "service": "mdi:upload"
+    },
+    "rename_scene": {
+      "service": "mdi:rename"
+    },
+    "delete_scene": {
+      "service": "mdi:delete"
+    },
+    "paint": {
+      "service": "mdi:format-paint"
+    },
+    "show_scene": {
+      "service": "mdi:eye"
+    },
+    "save_to_library": {
+      "service": "mdi:bookshelf"
+    }
+  }
+}

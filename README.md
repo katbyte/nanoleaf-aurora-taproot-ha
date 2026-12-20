@@ -1,0 +1,70 @@
+# Nanoleaf Aurora (taproot)
+
+This integration does not need the taproot program: everything taproot does is built in.
+
+It is for the original Nanoleaf Aurora Light Panels (model NL22), and replaces Home Assistant's own Nanoleaf integration for them. It comes with its own dashboard card.
+
+## What it adds
+
+- **The panels as a light**, with their scenes as effects, and a button to flash them.
+- **Settings Nanoleaf's app has**: orientation, the controller's buttons, the fade between scenes, and coming back on after a power cut.
+- **Firmware updates.** Every scene is backed up before the controller installs one.
+- **Scene actions**: back up, restore, copy between controllers, push from the library, rename, delete, show, and keep in the library.
+- **Paint**, which holds panels at colours, for status displays.
+- **A changes event** for automations, when a scene starts, the power or brightness changes, or the panels are turned, wherever it was done. Nothing polls for it.
+- **A card**: the panels drawn where they sit and lit as the scene moves, with the scenes to start, copy, rename and delete.
+
+Scenes are handled by taproot's rules. A scene is sent exactly as it was read. The controller is backed up before any write, and the scene is read back after. A different scene of the same name is only replaced when asked.
+
+## Install
+
+1. In HACS, add this repository as a custom repository of type Integration, then download **Nanoleaf Aurora (taproot)**.
+2. Restart Home Assistant.
+3. A controller on the network shows up under Settings → Devices & services. Otherwise add **Nanoleaf Aurora (taproot)** and give its address.
+4. When asked, hold the controller's power button for 5 to 7 seconds, until its light flashes.
+
+If Home Assistant's own Nanoleaf integration has the same controller, delete it there. A repair says so if both have it.
+
+## The card
+
+Add **Nanoleaf Aurora** from the card picker, or:
+
+```yaml
+type: custom:nanoleaf-aurora-card
+entity: light.main_top_leaf
+rows: 6
+```
+
+The card is served by the integration, so there is no resource to add.
+
+## Actions
+
+Each action answers with what it did, and takes `dry_run`, which sends nothing and answers with what would have been sent.
+
+```yaml
+action: nanoleaf_aurora.copy_scene
+data:
+  from_device_id: 3f0c…
+  scene: kt Northern Lights
+  to_device_id: [9a1d…]
+  select: true
+```
+
+```yaml
+action: nanoleaf_aurora.paint
+data:
+  device_id: [3f0c…]
+  panels: {all: "off", "136": ff0000}
+  transition: 2
+```
+
+Backups go to `nanoleaf_aurora/backups` in the config folder, one dated folder each, in taproot's format. The scene library is `nanoleaf_aurora/scenes`, and has kt Northern Lights built in.
+
+## Tests
+
+The tests run against a fake controller built from a real one's answers, and never touch a real controller.
+
+```sh
+pip install -r requirements_test.txt
+pytest
+```

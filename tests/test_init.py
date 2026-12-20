@@ -1,0 +1,110 @@
+"""The integration set up in Home Assistant, against the fake controller."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_EFFECT, ATTR_EFFECT_LIST, ATTR_TRANSITION
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+
+from .conftest import entry_for
+from .fake import FakeController
+
+LIGHT = "light.main_top_leaf"
+
+
+async def test_setup_and_unload(hass: HomeAssistant, setup: MockConfigEntry, fake: FakeController) -> None:
+    assert setup.state is ConfigEntryState.LOADED
+    state = hass.states.get(LIGHT)
+    assert state is not None
+    assert state.attributes[ATTR_EFFECT] == fake.selected
+    assert state.attributes[ATTR_EFFECT_LIST] == fake.names()
+    assert state.attributes[ATTR_BRIGHTNESS] == round(fake.state["brightness"]["value"] * 255 / 100)
+
+    assert await hass.config_entries.async_unload(setup.entry_id)
+    assert setup.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_light(hass: HomeAssistant, setup: MockConfigEntry, fake: FakeController) -> None:
+    await hass.services.async_call("light", "turn_on", {"entity_id": LIGHT, ATTR_EFFECT: "Forest", ATTR_BRIGHTNESS: 255}, blocking=True)
+    assert fake.selected == "Forest"
+    assert fake.state["brightness"]["value"] == 100
+
+    await hass.services.async_call("light", "turn_off", {"entity_id": LIGHT}, blocking=True)
+    assert fake.state["on"]["value"] is False
+    await hass.async_block_till_done()
+    assert hass.states.get(LIGHT).state == "off"
+
+    await hass.services.async_call("light", "turn_on", {"entity_id": LIGHT, "hs_color": (120, 50)}, blocking=True)
+    assert fake.state["on"]["value"] is True
+    assert (fake.state["hue"]["value"], fake.state["sat"]["value"]) == (120, 50)
+    assert fake.state["colorMode"] == "hs"
+
+
+async def test_fade_off_turns_off_at_the_end(hass: HomeAssistant, setup: MockConfigEntry, fake: FakeController) -> None:
+    await hass.services.async_call("light", "turn_off", {"entity_id": LIGHT, ATTR_TRANSITION: 5}, blocking=True)
+    assert fake.state["brightness"]["value"] == 0
+    assert fake.state["on"]["value"] is True
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+    await hass.async_block_till_done()
+    assert fake.state["on"]["value"] is False
+
+
+async def test_changes_at_the_controller_arrive_without_polling(hass: HomeAssistant, setup: MockConfigEntry, fake: FakeController) -> None:
+    await asyncio.wait_for(fake.listening.wait(), 5)
+    fake.emit(1, 2, 10)
+    fake.emit(3, 1, "Forest")
+    for _ in range(100):
+        await hass.async_block_till_done()
+        if hass.states.get(LIGHT).attributes[ATTR_EFFECT] == "Forest":
+            break
+        await asyncio.sleep(0.01)
+    state = hass.states.get(LIGHT)
+    assert state.attributes[ATTR_EFFECT] == "Forest"
+    assert state.attributes[ATTR_BRIGHTNESS] == round(10 * 255 / 100)
+    assert hass.states.get("event.main_top_leaf_changes").attributes["event_type"] == "scene"
+
+
+async def test_orientation_and_settings(hass: HomeAssistant, setup: MockConfigEntry, fake: FakeController) -> None:
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.main_top_leaf_orientation", "value": 90}, blocking=True)
+    assert fake.orientation["value"] == 90
+    await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.main_top_leaf_controller_buttons"}, blocking=True)
+    assert fake.buttons is False
+    assert hass.states.get("switch.main_top_leaf_controller_buttons").state == "off"
+    await hass.services.async_call("button", "press", {"entity_id": "button.main_top_leaf_identify"}, blocking=True)
+    assert [r.path for r in fake.writes()][-1] == "/identify"
+
+
+async def test_firmware(hass: HomeAssistant, fake: FakeController) -> None:
+    fake.set_firmware_upgrade(True, "5.3.2")
+    entry = entry_for(fake)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = hass.states.get("update.main_top_leaf_firmware")
+    assert state.state == "on"
+    assert state.attributes["latest_version"] == "5.3.2"
+    await hass.services.async_call("update", "install", {"entity_id": "update.main_top_leaf_firmware"}, blocking=True)
+    assert fake.triggered == 1
+    assert hass.states.get("update.main_top_leaf_firmware").attributes["in_progress"] is True
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_firmware_unknown_when_the_cloud_has_not_answered(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+    state = hass.states.get("update.main_top_leaf_firmware")
+    assert state.state == "unknown"
+
+
+async def test_wrong_token_asks_to_connect_again(hass: HomeAssistant, fake: FakeController) -> None:
+    entry = entry_for(fake)
+    fake.tokens.clear()
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert any(f["context"]["source"] == "reauth" for f in hass.config_entries.flow.async_progress())

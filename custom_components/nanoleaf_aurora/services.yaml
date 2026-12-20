@@ -1,0 +1,175 @@
+backup:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: nanoleaf_aurora
+          multiple: true
+
+restore:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: nanoleaf_aurora
+    backup:
+      required: true
+      example: main_top_leaf/20261220-101500
+      selector:
+        text:
+    scenes:
+      selector:
+        text:
+          multiple: true
+    force: &force
+      default: false
+      selector:
+        boolean:
+    dry_run: &dry_run
+      default: false
+      selector:
+        boolean:
+
+copy_scene:
+  fields:
+    from_device_id:
+      required: true
+      selector:
+        device:
+          integration: nanoleaf_aurora
+    scene:
+      required: true
+      example: kt Northern Lights
+      selector:
+        text:
+    to_device_id:
+      required: true
+      selector:
+        device:
+          integration: nanoleaf_aurora
+          multiple: true
+    as_name:
+      selector:
+        text:
+    force: *force
+    select: &select
+      default: false
+      selector:
+        boolean:
+    dry_run: *dry_run
+
+push_scene:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: nanoleaf_aurora
+          multiple: true
+    scene:
+      example: kt Northern Lights
+      selector:
+        text:
+    scene_data:
+      selector:
+        object:
+    as_name:
+      selector:
+        text:
+    force: *force
+    select: *select
+    dry_run: *dry_run
+
+rename_scene:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: nanoleaf_aurora
+    scene:
+      required: true
+      selector:
+        text:
+    new_name:
+      required: true
+      selector:
+        text:
+    dry_run: *dry_run
+
+delete_scene:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: nanoleaf_aurora
+    scenes:
+      required: true
+      selector:
+        text:
+          multiple: true
+    force: *force
+    dry_run: *dry_run
+
+paint:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: nanoleaf_aurora
+          multiple: true
+    panels:
+      required: true
+      example: '{"all": "off", "12": "ff0000"}'
+      selector:
+        object:
+    transition:
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 600
+          step: 0.1
+          unit_of_measurement: s
+          mode: box
+    save_as:
+      selector:
+        text:
+    force: *force
+    dry_run: *dry_run
+
+show_scene:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: nanoleaf_aurora
+          multiple: true
+    scene:
+      selector:
+        text:
+    scene_data:
+      selector:
+        object:
+    dry_run: *dry_run
+
+save_to_library:
+  fields:
+    device_id:
+      selector:
+        device:
+          integration: nanoleaf_aurora
+    scene:
+      selector:
+        text:
+    scene_data:
+      selector:
+        object:
+    as_name:
+      selector:
+        text:
