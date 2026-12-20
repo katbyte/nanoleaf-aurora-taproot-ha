@@ -62,8 +62,8 @@ entities:
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `picture` | `true` | `false` shows the light's icon instead of its panels. |
-| `animate` | `true` | `false` keeps the picture still. |
+| `picture` | `panels` | `colours` shows the light's icon going through the scene's colours, and `icon` shows it in one colour. |
+| `animate` | `true` | `false` keeps the panels or colours still. |
 | `secondary_info` | `scene` | What is under the name: `scene`, `brightness`, `last-changed`, `last-updated`, `entity-id` or `none`. |
 | `tap_action` | the light's details | What a tap does, as on Home Assistant's own rows. |
 | `name`, `icon` | the light's | |

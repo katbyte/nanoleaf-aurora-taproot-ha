@@ -1827,9 +1827,14 @@ class NanoleafAuroraCardEditor extends HTMLElement {
 
 // ---- the row -------------------------------------------------------------------------------------------------------------------------
 
-// A row for the entities card: the light's own panels, small and lit as the scene moves, what is playing, and Home Assistant's own switch.
+// A row for the entities card: the light's own panels, small and lit as the scene moves, or its icon going through the scene's colours; what
+// is playing; and Home Assistant's own switch.
 const ROW_TAG = 'nanoleaf-aurora-row';
 const SECONDARY = ['scene', 'last-changed', 'last-updated', 'brightness', 'entity-id', 'none'];
+// what is drawn at the start of the row: the panels, the icon going through the scene's colours, or Home Assistant's icon in one colour
+const PICTURES = { panels: 'panels', colours: 'colours', icon: 'icon', true: 'panels', false: 'icon' };
+// where on the panels the icon takes its colour: the middle, as one panel there would show it
+const MIDDLE = { id: 0, u: 0.5, v: 0.5, r: 0 };
 
 // one subscription for every row on the page, however many there are
 const feed = { listeners: new Set(), controllers: [], received: false, unsubscribe: null };
@@ -1873,6 +1878,7 @@ button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline
 .pic { flex: 0 0 40px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
 .pic svg { width: 40px; height: 40px; }
 .pic polygon { fill: var(--nla-row-off); stroke: var(--card-background-color, var(--ha-card-background, #fff)); stroke-linejoin: round; }
+.glyph { color: var(--state-icon-color); }
 .info { flex: 1 1 30%; min-width: 0; padding-inline: 16px 8px; }
 .info, .info > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .secondary { color: var(--secondary-text-color); }
@@ -1894,8 +1900,10 @@ class NanoleafAuroraRow extends HTMLElement {
     if (!config?.entity) throw new Error('Pick an Aurora light for the row');
     const secondary = config.secondary_info ?? 'scene';
     if (!SECONDARY.includes(secondary)) throw new Error(`secondary_info is one of ${SECONDARY.join(', ')}`);
+    const picture = PICTURES[String(config.picture ?? 'panels')];
+    if (!picture) throw new Error('picture is one of panels, colours, icon');
 
-    this._config = { picture: true, animate: true, ...config, secondary_info: secondary };
+    this._config = { animate: true, ...config, picture, secondary_info: secondary };
     this._sig = {};
     this._follow();
     this._update();
@@ -1922,9 +1930,9 @@ class NanoleafAuroraRow extends HTMLElement {
     cancelAnimationFrame(this._raf);
   }
 
-  // the picture needs the layout and scenes, which come from the integration; a row with just the icon needs nothing more
+  // the panels and the colours need the layout and scenes, which come from the integration; a row with just the icon needs nothing more
   _follow() {
-    if (!this._hass || !this.isConnected || this._stop || !this._config || this._config.picture === false) return;
+    if (!this._hass || !this.isConnected || this._stop || !this._config || this._config.picture === 'icon') return;
     this._stop = follow(this._hass, this._receive);
   }
 
@@ -1940,7 +1948,8 @@ class NanoleafAuroraRow extends HTMLElement {
 
     this._badge = document.createElement('state-badge');
     this._svg = s('svg', { 'aria-hidden': 'true', preserveAspectRatio: 'xMidYMid meet' });
-    this._pic = h('button', { class: 'pic', type: 'button', onclick: () => this._tap() }, this._badge, this._svg);
+    this._glyph = h('ha-icon', { class: 'glyph' });
+    this._pic = h('button', { class: 'pic', type: 'button', onclick: () => this._tap() }, this._badge, this._svg, this._glyph);
     this._nameEl = h('span', { class: 'name' });
     this._text = h('span');
     this._time = document.createElement('ha-relative-time');
@@ -1969,15 +1978,26 @@ class NanoleafAuroraRow extends HTMLElement {
     this._secondary(stateObj);
 
     const ctl = this._ctl;
-    const drawn = config.picture !== false && !!ctl?.layout;
-    this._badge.hidden = drawn;
+    const drawn = config.picture === 'panels' && !!ctl?.layout;
+    const coloured = config.picture === 'colours' && !!ctl && !!stateObj;
+    this._badge.hidden = drawn || coloured;
     this._svg.toggleAttribute('hidden', !drawn);
-    if (!drawn) {
+    this._glyph.hidden = !coloured;
+    if (!drawn && !coloured) {
       this._light = null;
       this._badge.hass = this._hass;
       this._badge.stateObj = stateObj;
       this._badge.stateColor = true;
       this._badge.overrideIcon = config.icon;
+      return;
+    }
+
+    this._light = ctl.reachable && !ctl.upgrading ? lighting(ctl) : null;
+    if (coloured) {
+      this._glyph.icon = config.icon || stateObj.attributes.icon || 'nanoleaf-aurora:panels';
+      // dimmed with brightness as Home Assistant dims a light's icon, never so far that it reads as off
+      this._level = (ctl.brightness * 2.55 + 245) / 500;
+      this._draw(performance.now() / 1000, true);
       return;
     }
 
@@ -1988,7 +2008,6 @@ class NanoleafAuroraRow extends HTMLElement {
       this._sig.layout = sig;
       this._place(place(ctl, view));
     }
-    this._light = ctl.reachable && !ctl.upgrading ? lighting(ctl) : null;
     // brighter than the card's picture, as a small one dimmed as far reads as off
     this._level = 0.35 + 0.65 * (ctl.brightness / 100);
     this._draw(performance.now() / 1000, true);
@@ -2039,7 +2058,18 @@ class NanoleafAuroraRow extends HTMLElement {
 
   _draw(t, force) {
     const lit = this._light;
-    if (!this._tiles || (!force && !lit)) return;
+    if (!force && !lit) return;
+    if (this._config.picture === 'colours') {
+      // off, the icon takes the theme's colour for a light that is off
+      const colour = lit ? css(lit(t, MIDDLE).map((v) => v * this._level)) : '';
+      if (this._glyphColour !== colour) {
+        this._glyphColour = colour;
+        this._glyph.style.color = colour;
+      }
+      return;
+    }
+
+    if (!this._tiles) return;
     for (const one of this._tiles) {
       // unlit panels take their colour from the theme
       const fill = lit ? css(mix(OFF, lit(t, one.panel), this._level)) : '';
