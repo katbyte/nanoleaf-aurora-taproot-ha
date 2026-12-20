@@ -25,13 +25,14 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22). It is its own 
 
 **The scene editor**: pick the motion, colours and options, and watch the scene on your own panels' layout before saving.
 
-<img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/device.png" width="700" alt="The controller's device page: the light, the changes event, and its settings">
+<img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/device.png" width="700" alt="The controller's device page: the light, the scene to play, the changes event, and its settings">
 
-**The controller's page**: the light, the changes event, firmware, backups and the settings Nanoleaf's app has.
+**The controller's page**: the light, the scene to play, the changes event, firmware, backups and the settings Nanoleaf's app has.
 
 ## What it adds
 
 - **The panels as a light**, with their scenes as effects, and a button to flash them.
+- **A scene list** on the controller's page, to start a scene without a card.
 - **Settings Nanoleaf's app has**: orientation, the controller's buttons, the fade between scenes, and coming back on after a power cut.
 - **Firmware updates.** Every scene is backed up before the controller installs one.
 - **Scene actions**: back up, restore, copy between controllers, push from the library, rename, delete, show, and keep in the library.

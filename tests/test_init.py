@@ -85,6 +85,33 @@ async def test_orientation_and_settings(hass: HomeAssistant, setup: MockConfigEn
     assert [r.path for r in fake.writes()][-1] == "/identify"
 
 
+async def test_a_scene_is_picked_from_the_device_page(hass: HomeAssistant, setup: MockConfigEntry, fake: FakeController) -> None:
+    scene = "select.main_top_leaf_scene"
+    state = hass.states.get(scene)
+    assert state.attributes["options"] == fake.names()
+    assert state.state == fake.selected
+
+    other = next(name for name in fake.names() if name != fake.selected)
+    await hass.services.async_call("light", "turn_off", {"entity_id": LIGHT}, blocking=True)
+    await hass.services.async_call("select", "select_option", {"entity_id": scene, "option": other}, blocking=True)
+    await hass.async_block_till_done()
+    assert fake.selected == other
+    assert fake.state["on"]["value"] is True
+    assert hass.states.get(scene).state == other
+    assert hass.states.get(LIGHT).attributes[ATTR_EFFECT] == other
+
+    # the scene playing is not started over
+    before = len(fake.writes())
+    await hass.services.async_call("select", "select_option", {"entity_id": scene, "option": other}, blocking=True)
+    assert fake.writes()[before:] == []
+
+    # one colour is no scene
+    await hass.services.async_call("light", "turn_on", {"entity_id": LIGHT, "hs_color": (120, 50)}, blocking=True)
+    await setup.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(scene).state == "unknown"
+
+
 async def test_firmware(hass: HomeAssistant, fake: FakeController) -> None:
     fake.set_firmware_upgrade(True, "5.3.2")
     entry = entry_for(fake)

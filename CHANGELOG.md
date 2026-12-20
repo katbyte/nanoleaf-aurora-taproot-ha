@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Pick a scene on the controller's page.** A Scene list sits under Controls, beside the light.
+
 ## v0.1.0 (2026-12-20)
 
 - **The panels as a light.** Power, brightness, colour, white, and the controller's scenes as effects.

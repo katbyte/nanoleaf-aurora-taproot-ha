@@ -25,6 +25,9 @@
       }
     },
     "select": {
+      "scene": {
+        "default": "mdi:palette"
+      },
       "rhythm_source": {
         "default": "mdi:microphone",
         "state": {

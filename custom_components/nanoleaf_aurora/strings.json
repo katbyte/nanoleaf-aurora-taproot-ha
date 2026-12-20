@@ -99,6 +99,9 @@
       }
     },
     "select": {
+      "scene": {
+        "name": "Scene"
+      },
       "rhythm_source": {
         "name": "Rhythm source",
         "state": {
