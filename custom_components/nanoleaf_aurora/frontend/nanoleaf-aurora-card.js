@@ -104,7 +104,8 @@ function sampler(scene) {
 
   switch (kind) {
     case 'wheel': {
-      const span = Math.max(1, Math.min(n, num(o.nColorsPerFrame, Math.min(n, 2))));
+      // nColorsPerFrame is how many palette colours show at once, so the panels span one step fewer: three colours, two steps
+      const span = Math.max(1, Math.min(n, num(o.nColorsPerFrame, 2)) - 1);
       return (t, p) => { const x = t / trans - along(p) * span; const i = Math.floor(x); return mix(at(i), at(i + 1), x - i); };
     }
     case 'flow':
