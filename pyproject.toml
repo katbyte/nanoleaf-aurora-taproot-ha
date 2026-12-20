@@ -9,8 +9,27 @@ target-version = "py313"
 line-length = 1000
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PL", "LOG", "G"]
-ignore = ["PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004", "RUF012", "RUF001", "RUF002", "RUF003", "SIM105"]
+# every rule, less the ones below
+select = ["ALL"]
+ignore = [
+  "D",                                  # a docstring where one says something, in this repo's own voice, not on every function
+  "CPY001",                             # LICENSE covers every file, so no copyright header in each
+  "COM812", "ISC001",                   # the formatter decides these
+  "TC001", "TC002", "TC003",            # imports stay where they are read, as in Home Assistant's own code
+  "TRY003", "EM101", "EM102",           # an error's words are written where it is raised
+  "ANN401",                             # JSON from a controller is Any until it is checked
+  "ARG001", "ARG002",                   # Home Assistant's callbacks and pytest's fixtures take arguments that go unused
+  "FBT001", "FBT002", "FBT003",         # Home Assistant's own signatures pass plain flags
+  "N818",                               # CannotConnect and NotPairing are Home Assistant's names for these
+  "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004",  # branchy code and plain numbers are allowed
+  "RUF001", "RUF002", "RUF003",         # the words use real punctuation: the multiplication sign, curly quotes
+  "RUF012",                             # Home Assistant's class attributes are mutable by design
+  "SIM105",                             # try/except/pass reads plainer than contextlib.suppress
+]
+
+[tool.ruff.lint.per-file-ignores]
+# tests assert, reach into the fake, and take fixtures without types
+"tests/**" = ["S101", "SLF001", "ANN001", "ANN002", "ANN003", "ANN201"]
 
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
@@ -21,3 +40,14 @@ combine-as-imports = true
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+files = ["custom_components"]
+
+# Home Assistant hands its names on from where they are defined, as core's own integrations import them
+[[tool.mypy.overrides]]
+module = ["homeassistant.*"]
+implicit_reexport = true

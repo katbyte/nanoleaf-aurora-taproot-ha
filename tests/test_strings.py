@@ -21,7 +21,8 @@ def test_every_action_and_field_has_text() -> None:
     assert set(services) == set(STRINGS["services"])
     for name, service in services.items():
         text = STRINGS["services"][name]
-        assert text["name"] and text["description"]
+        assert text["name"]
+        assert text["description"]
         assert set(service["fields"]) == set(text["fields"]), name
 
 

@@ -13,7 +13,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .api import AuroraError
 from .const import DOMAIN, RESERVED_EFFECTS
-from .coordinator import AuroraConfigEntry, AuroraCoordinator
+from .coordinator import AuroraConfigEntry, AuroraCoordinator, AuroraData
 from .entity import AuroraEntity
 
 PARALLEL_UPDATES = 1
@@ -53,7 +53,7 @@ class AuroraLight(AuroraEntity, LightEntity, RestoreEntity):
             self._last_level = int(level)
 
     @property
-    def _data(self):
+    def _data(self) -> AuroraData:
         return self.coordinator.data
 
     @property

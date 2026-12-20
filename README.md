@@ -1,5 +1,13 @@
 # Nanoleaf Aurora (taproot)
 
+[![HACS](https://img.shields.io/badge/HACS-custom-orange)](https://hacs.xyz)
+[![License](https://img.shields.io/github/license/katbyte/nanoleaf-aurora-taproot-ha?color=blue)](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/blob/main/LICENSE)
+![tests](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/actions/workflows/pr-tests.yaml/badge.svg)
+![lint](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/actions/workflows/pr-lint.yaml/badge.svg)
+![hassfest](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/actions/workflows/hassfest.yaml/badge.svg)
+![CodeQL](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/actions/workflows/codeql-analysis.yml/badge.svg)
+[![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/badges/coverage.json)](https://github.com/katbyte/nanoleaf-aurora-taproot-ha/actions/workflows/coverage.yaml)
+
 This integration does not need the taproot program: everything taproot does is built in.
 
 It is for the original Nanoleaf Aurora Light Panels (model NL22), and replaces Home Assistant's own Nanoleaf integration for them. It comes with its own dashboard card.
@@ -12,7 +20,8 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22), and replaces H
 - **Scene actions**: back up, restore, copy between controllers, push from the library, rename, delete, show, and keep in the library.
 - **Paint**, which holds panels at colours, for status displays.
 - **A changes event** for automations, when a scene starts, the power or brightness changes, or the panels are turned, wherever it was done. Nothing polls for it.
-- **A card**: the panels drawn where they sit and lit as the scene moves, with the scenes to start, copy, rename and delete.
+- **A card**: the panels drawn where they sit and lit as the scene moves, with the scenes to start, edit, copy, rename and delete.
+- **A scene editor** in the card: pick the motion, colours and options, and watch it on your panels' layout before saving.
 
 Scenes are handled by taproot's rules. A scene is sent exactly as it was read. The controller is backed up before any write, and the scene is read back after. A different scene of the same name is only replaced when asked.
 

@@ -1,0 +1,30 @@
+name: jslint
+
+# Checks the card: node reads it, and biome lints it (config in biome.jsonc). Its lines are never broken, so biome does not format it.
+
+on:
+  push:
+    branches: [ 'main' ]
+  pull_request:
+    types: ['opened', 'synchronize']
+    paths:
+      - '**.js'
+      - 'biome.jsonc'
+      - 'makefile'
+      - '.github/workflows/pr-jslint.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 'pr-jslint-${{ github.head_ref || github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  pr-jslint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make jslint

@@ -73,7 +73,8 @@ async def test_a_dry_run_backs_up_nothing_and_writes_nothing(client: Client, fak
 async def test_rename(client: Client, fake: FakeController, tmp_path: Path) -> None:
     report = await rename_scene(client, "Forest", "Woods", options(tmp_path))
     assert report.results[0].outcome == RENAMED
-    assert "Woods" in fake.names() and "Forest" not in fake.names()
+    assert "Woods" in fake.names()
+    assert "Forest" not in fake.names()
 
     report = await rename_scene(client, fake.selected, "Other", options(tmp_path / "2"))
     assert report.results[0].outcome == REFUSED

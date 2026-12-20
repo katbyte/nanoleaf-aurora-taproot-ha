@@ -1,0 +1,29 @@
+name: hacs
+
+# HACS's own check that the repository can be listed: hacs.json, the license, the brand icon, the description and topics. Weekly too, as its
+# rules change. Its last release tag is from 2022 and its docs use main, so the pin is a commit on main.
+
+on:
+  push:
+    branches: [ 'main' ]
+  pull_request:
+    types: ['opened', 'synchronize']
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 'hacs-${{ github.head_ref || github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main, 2026-06-08
+        with:
+          category: integration
+          comment: false

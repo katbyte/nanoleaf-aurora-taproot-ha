@@ -136,3 +136,41 @@ async def test_the_card_hears_of_each_write_at_once(hass: HomeAssistant, two) ->
     await call(hass, "delete_scene", {"device_id": dev, "scenes": ["Woods"], "force": True})
     coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
     assert "Woods" not in [s.name for s in coordinator.data.scenes]
+
+
+async def test_what_the_editor_does(hass: HomeAssistant, two, hass_ws_client) -> None:
+    """Reads a scene whole and the motions, changes a copy as the card does, then shows it, saves it back and keeps it in the library."""
+    fake, other, dev, other_dev = two
+    entry_id = hass.config_entries.async_entries(DOMAIN)[0].entry_id
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": f"{DOMAIN}/scene", "entry_id": entry_id, "scene": "Forest"})
+    scene = (await ws.receive_json())["result"]["scene"]
+    await ws.send_json({"id": 2, "type": f"{DOMAIN}/plugins", "entry_id": entry_id})
+    plugins = (await ws.receive_json())["result"]["plugins"]
+    assert any(p.get("pluginConfig") for p in plugins)
+
+    scene["palette"] = scene["palette"][:2]
+    scene["palette"][0]["hue"] = 20
+    for option in scene["pluginOptions"]:
+        if option["name"] == "transTime":
+            option["value"] = 7
+
+    out = await call(hass, "show_scene", {"device_id": [dev], "scene_data": scene})
+    assert out["results"][0]["controller"] == "Main top leaf"
+    shown = [r for r in fake.writes() if r.command == "display"]
+    assert len(shown) == 1
+    assert '"hue":20' in shown[0].body
+    assert fake.effect("Forest").palette != scene["palette"]
+
+    # saving back over the scene it came from, and to a controller whose Forest is not this one, which is refused without force
+    out = await call(hass, "push_scene", {"device_id": [dev, other_dev], "scene_data": scene, "force": False})
+    assert [r["results"][0]["outcome"] for r in out["results"]] == ["refused", "refused"]
+    out = await call(hass, "push_scene", {"device_id": [dev], "scene_data": scene, "force": True})
+    assert out["results"][0]["results"][0]["outcome"] == "replaced"
+    assert out["results"][0]["backup"]
+    assert fake.effect("Forest").palette == scene["palette"]
+    assert fake.effect("Forest").options["transTime"] == 7
+    assert other.effect("Forest").palette != scene["palette"]
+
+    out = await call(hass, "save_to_library", {"scene_data": scene, "as_name": "Forest at dusk"})
+    assert out["scene"] == "Forest at dusk"

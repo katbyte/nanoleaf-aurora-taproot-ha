@@ -50,7 +50,8 @@ class AuroraData:
 
     @property
     def state(self) -> dict[str, Any]:
-        return self.section("state")
+        value = self.section("state")
+        return value if isinstance(value, dict) else {}
 
     def value(self, key: str, default: Any = None) -> Any:
         v = self.state.get(key)
@@ -106,7 +107,7 @@ class AuroraCoordinator(DataUpdateCoordinator[AuroraData]):
 
     def backup_path(self) -> Path:
         """Where a backup taken now goes."""
-        return backup_dir(backups_root(self.hass), self.folder, datetime.now())
+        return backup_dir(backups_root(self.hass), self.folder, dt_util.now())
 
     async def _async_update_data(self) -> AuroraData:
         try:
@@ -197,8 +198,7 @@ class AuroraCoordinator(DataUpdateCoordinator[AuroraData]):
 
     @callback
     def _apply(self, event: Event) -> None:
-        if self.data is None:
-            return
+        # it listens only once the first read has filled data in
         info = self.data.info
         name = ""
         if event.kind == EVENT_STATE and (name := STATE_ATTRS.get(event.attr, "")):

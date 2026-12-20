@@ -153,6 +153,13 @@ class Client:
         text = await self._send("GET", path)
         return self._decode("GET", path, text)
 
+    async def _read[T](self, path: str, kind: type[T]) -> T:
+        """What the controller answers at a path, which must be the kind of thing it sends there; anything else is an AuroraError."""
+        out = await self._get(path)
+        if not isinstance(out, kind):
+            raise AuroraError(f"GET {path or '/'}: the controller sent {type(out).__name__} where it sends {kind.__name__}")
+        return out
+
     def _decode(self, method: str, path: str, text: str | None) -> Any:
         if not text or not text.strip():
             raise AuroraError(f"{method} {path or '/'}: the controller answered with nothing where it sends data")
@@ -196,7 +203,7 @@ class Client:
 
     async def info(self) -> dict[str, Any]:
         """Everything the controller says about itself in one answer."""
-        return await self._get("/")
+        return await self._read("/", dict)
 
     async def info_text(self) -> str:
         """The same answer as the controller sent it, for a backup."""
@@ -205,16 +212,16 @@ class Client:
         return text or ""
 
     async def state(self) -> dict[str, Any]:
-        return await self._get("/state")
+        return await self._read("/state", dict)
 
     async def effect_names(self) -> list[str]:
-        return await self._get("/effects/effectsList")
+        return await self._read("/effects/effectsList", list)
 
     async def selected_effect(self) -> str:
-        return await self._get("/effects/select")
+        return await self._read("/effects/select", str)
 
     async def layout(self) -> dict[str, Any]:
-        return await self._get("/panelLayout/layout")
+        return await self._read("/panelLayout/layout", dict)
 
     async def firmware_upgrade(self) -> dict[str, Any]:
         """What the controller says about a firmware update; {} means it has not heard from Nanoleaf's cloud, not that it is up to date."""

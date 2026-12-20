@@ -1,5 +1,5 @@
-// The Nanoleaf Aurora card: a controller's panels drawn where they sit and lit as its scene moves, and its scenes to start, copy, rename
-// and delete. Served by the integration, so there is nothing else to install.
+// The Nanoleaf Aurora card: a controller's panels drawn where they sit and lit as its scene moves, and its scenes to start, edit, copy,
+// rename and delete. Served by the integration, so there is nothing else to install.
 
 const DOMAIN = 'nanoleaf_aurora';
 const CARD = 'nanoleaf-aurora-card';
@@ -38,8 +38,8 @@ function hsb(h, s, b) {
 // a white of that temperature, near enough for a picture
 function kelvin(k) {
   const t = Math.max(1000, Math.min(12000, k)) / 100;
-  const r = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -0.1332);
-  const g = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * Math.pow(t - 60, -0.0755);
+  const r = t <= 66 ? 255 : 329.7 * (t - 60) ** -0.1332;
+  const g = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * (t - 60) ** -0.0755;
   const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04;
   return [r, g, b].map((v) => Math.max(0, Math.min(255, v)));
 }
@@ -48,7 +48,7 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[
 const css = (c) => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
-const num = (v, fallback) => (typeof v === 'number' && isFinite(v) ? v : fallback);
+const num = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 
 // a number from 0 to 1, always the same for the same two integers: each panel's own steady stream of dice
 function rnd(a, b) {
@@ -151,7 +151,7 @@ function corners(shape, side, o) {
 // Each panel also gets how far across, down and out from the middle it is, which a scene's direction is measured against.
 function place(ctl, view) {
   const layout = ctl.layout;
-  if (!layout || !layout.positionData) return null;
+  if (!layout?.positionData) return null;
   const lit = layout.positionData.filter((p) => !UNLIT.has(p.shapeType));
   if (lit.length === 0) return null;
 
@@ -229,6 +229,17 @@ const ICONS = {
   warn: 'M12 3.5 L22 20.5 H2 Z M12 10 V14 M12 17 V17.2',
   sun: 'M12 8 A4 4 0 1 1 11.99 8 M12 2.5 V5 M12 19 V21.5 M2.5 12 H5 M19 12 H21.5 M5.3 5.3 L7 7 M17 17 L18.7 18.7 M5.3 18.7 L7 17 M17 7 L18.7 5.3',
   panels: 'M12 4 L21 19 H3 Z',
+  edit: 'M4 6 H11 M15 6 H20 M13 4 V8 M4 12 H7 M11 12 H20 M9 10 V14 M4 18 H14 M18 18 H20 M16 16 V20',
+  add: 'M12 5 V19 M5 12 H19',
+  down: 'M7 10 L12 15 L17 10',
+  check: 'M5 12.5 L10 17.5 L19 7',
+  close: 'M6 6 L18 18 M18 6 L6 18',
+  left: 'M15 6 L9 12 L15 18',
+  right: 'M9 6 L15 12 L9 18',
+  library: 'M5 4 H8 V20 H5 Z M10 4 H13 V20 H10 Z M15 5.5 L18 4.7 L21.5 19 L18.5 19.8 Z',
+  code: 'M9 7 L4 12 L9 17 M15 7 L20 12 L15 17',
+  pause: 'M8 5 V19 M16 5 V19',
+  play: 'M7 5 L19 12 L7 19 Z',
 };
 
 function ago(iso) {
@@ -242,11 +253,11 @@ function ago(iso) {
 }
 
 function stored(key) {
-  try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+  try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
 }
 
 function store(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage is off: the view lasts as long as the page */ }
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is off: the view lasts as long as the page */ }
 }
 
 // what a scene's motion is called on the card
@@ -262,6 +273,55 @@ function motion(scene) {
 function alike(a, b) {
   return JSON.stringify([a.type, a.pluginUuid, a.palette, a.options]) === JSON.stringify([b.type, b.pluginUuid, b.palette, b.options]);
 }
+
+const message = (err) => (err?.message ? err.message : String(err));
+
+// a switch with its words, as Home Assistant's own dialogs have them
+function toggleRow(input, text) {
+  return h('label', { class: 'toggle' }, text, input, h('span', { class: 'track' }, h('span', { class: 'thumb' })));
+}
+
+// ---- the picture ---------------------------------------------------------------------------------------------------------------------
+
+// An empty picture of panels, with a glow behind them. Each picture needs its own id, since two in one card share the filters' names.
+function picture(id, label) {
+  const blur = s('feGaussianBlur', { stdDeviation: 22 });
+  const glow = s('g', { filter: `url(#${id})` });
+  const tiles = s('g');
+  const svg = s('svg', { class: 'picture', preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': label }, s('defs', {}, s('filter', { id, x: '-20%', y: '-20%', width: '140%', height: '140%' }, blur)), glow, tiles);
+  return { svg, blur, glow, tiles, panels: [] };
+}
+
+// puts the panels where place() says, unlit
+function setPanels(pic, placed) {
+  pic.glow.replaceChildren();
+  pic.tiles.replaceChildren();
+  pic.panels = [];
+  if (!placed) return;
+
+  pic.svg.setAttribute('viewBox', placed.viewBox);
+  pic.blur.setAttribute('stdDeviation', placed.blur.toFixed(1));
+  for (const p of placed.panels) {
+    const halo = s('polygon', { points: p.path, fill: 'none' });
+    const tile = s('polygon', { points: p.path, fill: css(OFF), style: 'stroke: var(--nla-stage)', 'stroke-width': (p.side * 0.03).toFixed(1), 'stroke-linejoin': 'round' });
+    pic.glow.append(halo);
+    pic.tiles.append(tile);
+    pic.panels.push({ panel: p, halo, tile });
+  }
+}
+
+// colours each panel by colourAt, dimmed to level; with no colourAt they are all dark glass
+function lightUp(pic, colourAt, level) {
+  pic.glow.setAttribute('opacity', colourAt ? '0.7' : '0');
+  for (const { panel, halo, tile } of pic.panels) {
+    const colour = colourAt ? css(mix(OFF, colourAt(panel), level)) : css(OFF);
+    if (tile.getAttribute('fill') === colour) continue;
+    tile.setAttribute('fill', colour);
+    halo.setAttribute('fill', colourAt ? colour : 'none');
+  }
+}
+
+const litCount = (ctl) => ((ctl?.layout?.positionData) || []).filter((p) => !UNLIT.has(p.shapeType)).length;
 
 // ---- the look ------------------------------------------------------------------------------------------------------------------------
 
@@ -360,6 +420,100 @@ dialog .buttons button[disabled] { opacity: .45; cursor: default; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field input { font: inherit; font-size: 16px; padding: 12px; border-radius: 8px; border: 1px solid var(--divider-color, #c4c4c4); background: transparent; color: inherit; }
 .field input:focus { outline: 2px solid var(--primary-color); border-color: transparent; }
+.menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+.menu .blank { width: 20px; flex: none; }
+.menu .heading { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--secondary-text-color); padding: 12px 16px 4px; }
+dialog.editor { --nla-rail: var(--divider-color, #cfd8dc); padding: 0; width: min(1060px, calc(100vw - 32px)); height: min(720px, calc(100vh - 32px)); max-width: none; max-height: none; overflow: hidden; }
+dialog.editor[open] { display: flex; flex-direction: column; }
+dialog.editor button[disabled] { opacity: .45; cursor: default; }
+.ed-top { flex: none; min-height: 68px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 8px; border-bottom: 1px solid var(--divider-color, #e0e0e0); }
+.ed-top .ed-close { color: var(--primary-text-color); }
+.ed-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ed-name input { font: inherit; font-size: 20px; line-height: 28px; color: inherit; border: 0; border-bottom: 1px solid var(--divider-color, #bdbdbd); padding: 0 0 1px; background: none; width: 100%; max-width: 320px; border-radius: 0; }
+.ed-name input:focus { outline: none; border-bottom: 2px solid var(--primary-color); padding-bottom: 0; }
+.ed-small { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
+.ed-big { font-size: 16px; line-height: 22px; }
+.ed-status { flex: none; max-width: 240px; font-size: 12px; line-height: 16px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-status.bad { color: var(--error-color, #c62828); }
+.ed-split { flex: none; display: inline-flex; align-items: center; border: 1px solid var(--divider-color, #bdbdbd); border-radius: 20px; overflow: hidden; }
+.ed-split button { min-height: 40px; border: 0; background: none; font-size: 14px; cursor: pointer; }
+.ed-show { padding: 0 12px 0 16px; color: var(--primary-color) !important; font-weight: 500; }
+.ed-pick { padding: 0 10px; border-left: 1px solid var(--divider-color, #bdbdbd) !important; display: flex; align-items: center; gap: 4px; max-width: 200px; }
+.ed-pick span, .ed-target span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-save { flex: none; min-height: 40px; padding: 0 20px; border: 0; border-radius: 20px; background: var(--primary-color); color: var(--text-primary-color, #fff) !important; font-size: 14px; font-weight: 500; cursor: pointer; }
+.ed-outline { flex: 1; min-height: 40px; padding: 0 16px; border: 1px solid var(--divider-color, #bdbdbd); border-radius: 20px; background: none; color: var(--primary-color) !important; font-size: 14px; font-weight: 500; cursor: pointer; }
+.ed-text { min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: none; color: var(--primary-color) !important; font-size: 14px; font-weight: 500; cursor: pointer; }
+.ed-split button:hover:not([disabled]), .ed-text:hover, .ed-outline:hover:not([disabled]), .ed-target:hover, .ed-icon:hover:not([disabled]), .ed-motion:hover { background: var(--nla-hover); }
+.ed-confirm { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 6px 12px 6px 20px; font-size: 14px; background: color-mix(in srgb, var(--warning-color, #ff9800) 14%, transparent); }
+.ed-confirm button { min-height: 40px; padding: 0 12px; border: 0; border-radius: 20px; background: none; color: var(--primary-color); font-size: 14px; font-weight: 500; cursor: pointer; }
+.ed-confirm button.danger { color: var(--error-color, #c62828); }
+.ed-grow { flex: 1; }
+.ed-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 400px minmax(0, 1fr); }
+.ed-form { min-height: 0; overflow-y: auto; padding: 16px 20px; border-right: 1px solid var(--divider-color, #e0e0e0); display: flex; flex-direction: column; }
+.ed-fields { display: flex; flex-direction: column; gap: 18px; }
+.ed-section { display: flex; flex-direction: column; gap: 10px; }
+.ed-section.ed-tight { gap: 6px; }
+.ed-col { display: flex; flex-direction: column; }
+.ed-motion { width: 100%; min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--divider-color, #bdbdbd); border-radius: 8px; background: none; padding: 0 12px 0 16px; text-align: left; cursor: pointer; }
+.ed-motion svg { color: var(--secondary-text-color); flex: none; }
+.ed-note { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
+.ed-head { display: flex; align-items: baseline; gap: 8px; }
+.ed-head .t { font-size: 14px; font-weight: 500; }
+.ed-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.ed-chip { width: 36px; height: 36px; border-radius: 8px; border: 0; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.ed-chip[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--card-background-color, #fff), 0 0 0 4px var(--primary-color); }
+.ed-add { box-shadow: none; border: 1px dashed var(--secondary-text-color, #9e9e9e); background: none; color: var(--secondary-text-color); display: flex; align-items: center; justify-content: center; }
+.ed-colour { border-radius: 12px; background: var(--secondary-background-color, #f5f5f5); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.ed-hsb { display: grid; grid-template-columns: 80px minmax(0, 1fr) 40px; align-items: center; gap: 10px; min-height: 32px; font-size: 12px; }
+.ed-val { text-align: right; font-variant-numeric: tabular-nums; }
+.ed-range { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; margin: 0; border-radius: 4px; background: var(--track, var(--nla-rail)); cursor: pointer; }
+.ed-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 10px; border: 0; background: var(--thumb, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.ed-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 10px; border: 0; background: var(--thumb, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.ed-range.ed-thin { height: 4px; border-radius: 2px; --thumb: var(--primary-color); }
+.ed-range:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 6px; }
+.ed-tools { display: flex; align-items: center; gap: 2px; margin-top: 4px; }
+.ed-hexlabel { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.ed-hex { width: 84px; font-family: 'Roboto Mono', ui-monospace, monospace; font-size: 13px; color: inherit; border: 1px solid var(--divider-color, #bdbdbd); border-radius: 6px; padding: 5px 6px; background: var(--card-background-color, #fff); }
+.ed-icon { flex: none; width: 36px; height: 36px; border: 0; border-radius: 18px; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.ed-icon.danger { color: var(--error-color, #c62828); }
+.ed-opts { display: flex; flex-direction: column; gap: 2px; }
+.ed-opt { display: grid; grid-template-columns: 110px minmax(0, 1fr) 48px; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; }
+.ed-opt.ed-wide { grid-template-columns: 110px minmax(0, 1fr); min-height: 44px; }
+.ed-seg { display: flex; border: 1px solid var(--divider-color, #bdbdbd); border-radius: 20px; overflow: hidden; }
+.ed-seg button { flex: 1; min-width: 0; min-height: 36px; border: 0; background: none; font-size: 13px; cursor: pointer; padding: 0 4px; }
+.ed-seg button + button { border-left: 1px solid var(--divider-color, #bdbdbd); }
+.ed-seg button[aria-pressed="true"] { background: var(--nla-soft); color: var(--primary-color); font-weight: 500; }
+.ed-json { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.ed-json textarea { flex: 1; min-height: 260px; resize: none; font-family: 'Roboto Mono', ui-monospace, monospace; font-size: 12px; line-height: 18px; color: inherit; background: var(--secondary-background-color, #f5f5f5); border: 1px solid var(--divider-color, #e0e0e0); border-radius: 8px; padding: 10px 12px; }
+.ed-json textarea:focus { outline: 2px solid var(--primary-color); border-color: transparent; }
+.ed-error { font-size: 14px; line-height: 20px; color: var(--error-color, #c62828); }
+.ed-row { display: flex; align-items: center; gap: 8px; }
+.ed-preview { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px; }
+.ed-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.ed-target { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 4px; border: 0; background: none; padding: 8px 10px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+.ed-speed { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--secondary-text-color); }
+.ed-speed .ed-range { width: 96px; }
+.ed-speed .ed-val { width: 36px; }
+.ed-stage { flex: 1; min-height: 180px; position: relative; border-radius: 12px; overflow: hidden; background: var(--nla-stage); }
+.ed-stage svg.picture { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ed-cap, .ed-foot { display: none; }
+@media (max-width: 760px) {
+  dialog.editor { width: 100vw; height: 100vh; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  .ed-top { min-height: 60px; gap: 4px; padding: 0 4px; }
+  .ed-top .ed-status, .ed-top .ed-split, .ed-top .ed-save, .ed-name .ed-small, .ed-bar .ed-target, .ed-footnote { display: none; }
+  .ed-name input { max-width: none; font-size: 18px; }
+  .ed-body { display: flex; flex-direction: column; overflow-y: auto; }
+  .ed-form { flex: none; overflow: visible; border-right: 0; padding: 8px 16px 16px; }
+  .ed-preview { flex: none; order: -1; padding: 12px 16px 4px; gap: 6px; }
+  .ed-stage { flex: none; height: 220px; }
+  .ed-cap { display: block; }
+  .ed-bar { justify-content: flex-end; }
+  .ed-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; border-top: 1px solid var(--divider-color, #e0e0e0); }
+  .ed-foot .ed-status { max-width: none; }
+  .ed-foot .ed-save { flex: 1; }
+  .ed-opt { grid-template-columns: 96px minmax(0, 1fr) 48px; }
+  .ed-opt.ed-wide { grid-template-columns: 96px minmax(0, 1fr); }
+}
 `;
 
 // ---- the card ------------------------------------------------------------------------------------------------------------------------
@@ -371,8 +525,8 @@ class NanoleafAuroraCard extends HTMLElement {
     this._controllers = [];
     this._ctl = null;
     this._sig = {};
-    this._tiles = [];
     this._light = null;
+    this._editor = null;
     this._visible = true;
     this._frame = this._frame.bind(this);
   }
@@ -387,7 +541,7 @@ class NanoleafAuroraCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config || !config.entity) throw new Error('Pick an Aurora light for the card');
+    if (!config?.entity) throw new Error('Pick an Aurora light for the card');
     this._config = { rows: 6, stage_height: 220, ...config };
     this._view = stored(this._viewKey()) || { turn: Number(this._config.turn) || 0, flip: !!this._config.mirror };
     this._sig = {};
@@ -397,13 +551,13 @@ class NanoleafAuroraCard extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    this.toggleAttribute('dark', !!(hass.themes && hass.themes.darkMode));
+    this.toggleAttribute('dark', !!(hass.themes?.darkMode));
     if (first || !this._unsubscribe) this._subscribe();
     if (this._root) this._updateAway();
   }
 
   getCardSize() {
-    return 5 + Math.ceil(((this._config && this._config.rows) || 6) * ROW / 50);
+    return 5 + Math.ceil(((this._config?.rows) || 6) * ROW / 50);
   }
 
   getGridOptions() {
@@ -422,6 +576,8 @@ class NanoleafAuroraCard extends HTMLElement {
     if (this._unsubscribe) { this._unsubscribe.then((stop) => stop()).catch(() => {}); this._unsubscribe = null; }
     if (this._observer) this._observer.disconnect();
     this._closeMenus();
+    // the editor goes with the card; what was not saved is lost, as when a page is left
+    if (this._editor) this._editor.dialog.close();
     cancelAnimationFrame(this._raf);
   }
 
@@ -433,7 +589,7 @@ class NanoleafAuroraCard extends HTMLElement {
     if (!this._hass || !this.isConnected || this._unsubscribe) return;
     this._unsubscribe = this._hass.connection.subscribeMessage((msg) => this._receive(msg.controllers || []), { type: `${DOMAIN}/subscribe` });
     this._unsubscribe.catch((err) => {
-      this._problem(`The card cannot reach the integration: ${err && err.message ? err.message : err}`);
+      this._problem(`The card cannot reach the integration: ${err?.message ? err.message : err}`);
     });
   }
 
@@ -442,6 +598,7 @@ class NanoleafAuroraCard extends HTMLElement {
     this._controllers = controllers;
     this._ctl = controllers.find((c) => c.entities && c.entities.light === this._config.entity) || null;
     if (this._root) this._update();
+    if (this._editor) this._editor.refresh();
   }
 
   // ---- building it once ----------------------------------------------------------------------------------------------------------
@@ -459,23 +616,20 @@ class NanoleafAuroraCard extends HTMLElement {
     this._power = h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Power', onchange: () => this._setPower(this._power.checked) });
     const power = h('label', { class: 'power' }, this._power, h('span', { class: 'track' }, h('span', { class: 'thumb' })));
     const headItems = [
+      { icon: ICONS.add, text: 'New scene', run: () => this._edit(this._ctl, null) },
       { icon: ICONS.flash, text: 'Flash the panels', run: () => this._press('identify') },
       { icon: ICONS.backup, text: 'Back up scenes', run: () => this._backup() },
     ];
-    this._more = h('button', { class: 'round', type: 'button', 'aria-label': 'More: flash the panels, back up', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => this._popup(this._more, headItems) }, DOTS());
+    this._more = h('button', { class: 'round', type: 'button', 'aria-label': 'More: new scene, flash the panels, back up', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => this._popup(this._more, headItems) }, DOTS());
     this._powerWrap = power;
     const head = h('div', { class: 'head' }, this._badge, h('div', { class: 'titles' }, this._name, this._state, this._chip), power, this._more);
 
-    this._glow = s('g');
-    this._tilesGroup = s('g');
-    this._blur = s('feGaussianBlur', { stdDeviation: 22 });
-    this._svg = s('svg', { class: 'picture', preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': 'The panels, drawn where they sit, lit as the scene moves' }, s('defs', {}, s('filter', { id: 'glow', x: '-20%', y: '-20%', width: '140%', height: '140%' }, this._blur)), this._glow, this._tilesGroup);
-    this._glow.setAttribute('filter', 'url(#glow)');
+    this._pic = picture('glow', 'The panels, drawn where they sit, lit as the scene moves');
     this._turn = h('button', { type: 'button', 'aria-label': 'Turn the picture', title: 'Turn the picture', onclick: () => this._setView({ turn: (this._view.turn + 30) % 360 }) }, icon(ICONS.turn, 18));
     this._flip = h('button', { type: 'button', 'aria-label': 'Mirror the picture', title: 'Mirror the picture', onclick: () => this._setView({ flip: !this._view.flip }) }, icon(ICONS.mirror, 18));
     this._caption = h('div', { class: 'caption' });
     this._installing = h('div', { class: 'installing', hidden: true }, h('div', { class: 'title' }), h('div', { class: 'text', text: 'The controller goes quiet for about three minutes while it installs, then comes back on its own. Its scenes were backed up first.' }), h('div', { class: 'bar' }, h('div')));
-    this._stage = h('div', { class: 'stage' }, this._svg, h('div', { class: 'tools' }, this._turn, this._flip), this._caption, this._installing);
+    this._stage = h('div', { class: 'stage' }, this._pic.svg, h('div', { class: 'tools' }, this._turn, this._flip), this._caption, this._installing);
 
     this._fill = h('div', { class: 'fill' });
     this._knob = h('div', { class: 'knob' });
@@ -506,8 +660,8 @@ class NanoleafAuroraCard extends HTMLElement {
   _update() {
     const ctl = this._ctl;
     const config = this._config;
-    const entity = this._hass && this._hass.states[config.entity];
-    this._name.textContent = config.name || (ctl && ctl.name) || (entity && entity.attributes.friendly_name) || config.entity;
+    const entity = this._hass?.states[config.entity];
+    this._name.textContent = config.name || (ctl?.name) || (entity?.attributes.friendly_name) || config.entity;
     this._problemBox.hidden = true;
 
     if (!ctl) {
@@ -545,7 +699,7 @@ class NanoleafAuroraCard extends HTMLElement {
     if (!this._dragging) this._showLevel(ctl.on ? ctl.brightness : 0, ctl.brightness);
 
     this._stage.style.height = `${Number(config.stage_height) || 220}px`;
-    const panels = (ctl.layout && ctl.layout.positionData || []).filter((p) => !UNLIT.has(p.shapeType)).length;
+    const panels = (ctl.layout?.positionData || []).filter((p) => !UNLIT.has(p.shapeType)).length;
     this._caption.textContent = ctl.on ? `${this._lightName(ctl, scene)} · ${panels} panels` : `${panels} panels, off`;
     this._flip.setAttribute('aria-pressed', String(!!this._view.flip));
 
@@ -595,7 +749,7 @@ class NanoleafAuroraCard extends HTMLElement {
     if (ctl.on && ctl.reachable) {
       if (ctl.colorMode === 'ct') colour = kelvin(ctl.ct);
       else if (ctl.colorMode === 'hs') colour = hsb(ctl.hue, ctl.sat, 82);
-      else if (scene && scene.palette && scene.palette.length) { const c = scene.palette[Math.min(1, scene.palette.length - 1)]; colour = hsb(c.hue, c.saturation, Math.max(60, Math.min(82, c.brightness))); }
+      else if (scene?.palette?.length) { const c = scene.palette[Math.min(1, scene.palette.length - 1)]; colour = hsb(c.hue, c.saturation, Math.max(60, Math.min(82, c.brightness))); }
       else colour = [3, 169, 244];
     }
     const style = this._root.style;
@@ -611,7 +765,7 @@ class NanoleafAuroraCard extends HTMLElement {
 
   _updateAway() {
     if (!this._awayText || this._away.hidden) return;
-    const heard = this._ctl && this._ctl.last_heard;
+    const heard = this._ctl?.last_heard;
     this._awayText.textContent = `${heard ? `Last heard from ${ago(heard)}. ` : ''}Home Assistant keeps asking, and the card fills in again when it answers.`;
   }
 
@@ -634,42 +788,25 @@ class NanoleafAuroraCard extends HTMLElement {
   // ---- the picture ---------------------------------------------------------------------------------------------------------------
 
   _placeTiles(ctl) {
-    this._glow.replaceChildren();
-    this._tilesGroup.replaceChildren();
-    this._tiles = [];
-    const placed = place(ctl, this._view);
-    if (!placed) return;
-    this._svg.setAttribute('viewBox', placed.viewBox);
-    this._blur.setAttribute('stdDeviation', placed.blur.toFixed(1));
-    for (const p of placed.panels) {
-      const halo = s('polygon', { points: p.path, fill: 'none' });
-      const tile = s('polygon', { points: p.path, fill: css(OFF), style: 'stroke: var(--nla-stage)', 'stroke-width': (p.side * 0.03).toFixed(1), 'stroke-linejoin': 'round' });
-      this._glow.append(halo);
-      this._tilesGroup.append(tile);
-      this._tiles.push({ panel: p, halo, tile });
-    }
+    setPanels(this._pic, place(ctl, this._view));
   }
 
   _draw(t, force) {
     const ctl = this._ctl;
-    if (!ctl || (!force && !this._light)) return;
+    const lit = this._light;
+    if (!ctl || (!force && !lit)) return;
     // brightness dims every panel alike; a panel at nothing is still drawn, as glass
-    const level = this._light ? 0.12 + 0.88 * (ctl.brightness / 100) : 0;
-    this._glow.setAttribute('opacity', this._light ? '0.7' : '0');
-    for (const { panel, halo, tile } of this._tiles) {
-      const colour = this._light ? css(mix(OFF, this._light(t, panel), level)) : css(OFF);
-      if (tile.getAttribute('fill') === colour) continue;
-      tile.setAttribute('fill', colour);
-      halo.setAttribute('fill', this._light ? colour : 'none');
-    }
+    lightUp(this._pic, lit ? (p) => lit(t, p) : null, lit ? 0.12 + 0.88 * (ctl.brightness / 100) : 0);
   }
 
   _frame(now) {
     this._raf = requestAnimationFrame(this._frame);
     // thirty a second is plenty; nothing moves while the card is out of sight, and a still picture for those who ask for less motion
-    if (document.hidden || !this._visible || now - (this._last || 0) < 33) return;
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (document.hidden || now - (this._last || 0) < 33) return;
     this._last = now;
+    const still = !!(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (this._editor) this._editor.frame(now, still);
+    if (!this._visible || still) return;
     this._draw(now / 1000, false);
   }
 
@@ -691,11 +828,12 @@ class NanoleafAuroraCard extends HTMLElement {
     }
     const others = this._controllers.filter((c) => c.entry_id !== ctl.entry_id);
     const items = [
+      { icon: ICONS.edit, text: 'Edit', run: () => this._edit(ctl, scene) },
       { icon: ICONS.copy, text: 'Copy to another controller', disabled: others.length === 0, run: () => this._copyDialog(ctl, scene) },
       { icon: ICONS.rename, text: 'Rename', run: () => this._renameDialog(ctl, scene) },
       { icon: ICONS.delete, text: 'Delete…', danger: true, run: () => this._deleteDialog(ctl, scene) },
     ];
-    const more = h('button', { class: 'round', type: 'button', 'aria-label': `More for ${scene.name}: copy, rename, delete`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => this._popup(more, items, 'Backed up before anything changes.', row) }, DOTS());
+    const more = h('button', { class: 'round', type: 'button', 'aria-label': `More for ${scene.name}: edit, copy, rename, delete`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => this._popup(more, items, 'Backed up before anything changes.', row) }, DOTS());
     const start = h('button', { class: 'start', type: 'button', 'aria-label': `Start ${scene.name}`, 'aria-current': running ? 'true' : null, onclick: () => this._start(scene.name) },
       swatch,
       h('span', { class: 'label' }, h('span', { class: 'scene', text: scene.name }), h('span', { class: 'motion', text: motion(scene) })),
@@ -704,14 +842,19 @@ class NanoleafAuroraCard extends HTMLElement {
     return row;
   }
 
-  // A menu under its button, in the top layer so no scrolling list or card edge cuts it off. A click anywhere else closes it.
-  _popup(opener, items, note, row) {
+  // A menu under its button, in the top layer so no scrolling list or card edge cuts it off. A click anywhere else closes it. An item
+  // with checked is one of a set of choices, ticked when it is the current one. Inside the editor it goes in the editor, or it could not
+  // be clicked.
+  _popup(opener, items, note, row, host) {
     // the click that closed it, landing on its own button, should not open it again
     if (performance.now() - (opener._closedAt || 0) < 300) return;
     this._closeMenus();
     const menu = h('div', { class: 'menu', role: 'menu', popover: 'auto' });
     for (const item of items) {
-      menu.append(h('button', { type: 'button', role: 'menuitem', class: item.danger ? 'danger' : null, disabled: item.disabled, onclick: () => { menu.hidePopover(); item.run(); } }, icon(item.icon), item.text));
+      if (item.heading) { menu.append(h('div', { class: 'heading', role: 'presentation', text: item.heading })); continue; }
+      const choice = item.checked !== undefined;
+      const mark = choice ? (item.checked ? icon(ICONS.check) : h('span', { class: 'blank' })) : icon(item.icon);
+      menu.append(h('button', { type: 'button', role: choice ? 'menuitemradio' : 'menuitem', 'aria-checked': choice ? String(item.checked) : null, class: item.danger ? 'danger' : null, disabled: item.disabled, onclick: () => { menu.hidePopover(); item.run(); } }, mark, item.text));
     }
     if (note) menu.append(h('div', { class: 'note', text: note }));
     menu.addEventListener('keydown', (e) => {
@@ -729,7 +872,7 @@ class NanoleafAuroraCard extends HTMLElement {
       menu.remove();
       if (hadFocus && opener.isConnected) opener.focus();
     });
-    this.shadowRoot.append(menu);
+    (host || this.shadowRoot).append(menu);
     menu.showPopover();
 
     // right edges lined up under the button, or above it when there is no room below
@@ -760,7 +903,7 @@ class NanoleafAuroraCard extends HTMLElement {
   // ---- doing things --------------------------------------------------------------------------------------------------------------
 
   _entity(key) {
-    return this._ctl && this._ctl.entities ? this._ctl.entities[key] : key === 'light' ? this._config.entity : undefined;
+    return this._ctl?.entities ? this._ctl.entities[key] : key === 'light' ? this._config.entity : undefined;
   }
 
   _moreInfo(key) {
@@ -777,7 +920,7 @@ class NanoleafAuroraCard extends HTMLElement {
       await this._hass.callService(domain, service, data);
       return true;
     } catch (err) {
-      this._toast(err && err.message ? err.message : String(err));
+      this._toast(message(err));
       return false;
     }
   }
@@ -814,7 +957,7 @@ class NanoleafAuroraCard extends HTMLElement {
       const b = out.backups[0];
       this._toast(`Backed up ${b.scenes} scenes from ${b.controller}`);
     } catch (err) {
-      this._toast(err && err.message ? err.message : String(err));
+      this._toast(message(err));
     }
   }
 
@@ -859,14 +1002,13 @@ class NanoleafAuroraCard extends HTMLElement {
     });
     const select = h('input', { type: 'checkbox', 'aria-label': 'Start it there once copied' });
     const force = h('input', { type: 'checkbox', 'aria-label': 'Replace a different scene of the same name' });
-    const toggle = (input, text) => h('label', { class: 'toggle' }, text, input, h('span', { class: 'track' }, h('span', { class: 'thumb' })));
     const go = h('button', { type: 'button', class: 'filled' });
     const count = () => { go.textContent = `Copy to ${chosen.size}`; go.disabled = chosen.size === 0; };
     count();
     const cancel = h('button', { type: 'button', text: 'Cancel', onclick: () => this._dialog.close() });
     const error = this._open(`Copy ${scene.name}`, `from ${from.name}, exactly as it holds it`, [
       h('div', { class: 'targets' }, rows),
-      h('div', { class: 'switches' }, toggle(select, 'Start it there once copied'), toggle(force, 'Replace a different scene of the same name')),
+      h('div', { class: 'switches' }, toggleRow(select, 'Start it there once copied'), toggleRow(force, 'Replace a different scene of the same name')),
       h('div', { class: 'note', text: 'Each controller is backed up before anything is written to it, and the scene is read back afterwards.' }),
     ], [cancel, go]);
     go.addEventListener('click', this._busy(go, 'Copying…', async () => {
@@ -879,19 +1021,31 @@ class NanoleafAuroraCard extends HTMLElement {
         this._dialog.close();
         this._toast(said.join(' '));
       } catch (err) {
-        error.textContent = err && err.message ? err.message : String(err);
+        error.textContent = message(err);
         error.hidden = false;
       }
     }));
     go.disabled = chosen.size === 0;
   }
 
-  // one controller's part of a copy, said plainly
-  _said(r) {
+  // one controller's part of a copy or a save, said plainly
+  _said(r, words = COPIED) {
     if (r.error) return `${r.controller}: ${r.error}.`;
     const x = (r.results || [])[0] || {};
-    const what = { added: 'copied', replaced: 'replaced', unchanged: 'already had it', refused: `not copied: ${x.reason}`, failed: `failed: ${x.reason}` }[x.outcome] || x.outcome;
-    return `${r.controller}: ${what}.`;
+    const why = (x.outcome === 'refused' || x.outcome === 'failed') && x.reason ? `: ${x.reason}` : '';
+    return `${r.controller}: ${words[x.outcome] || x.outcome}${why}.`;
+  }
+
+  // opens the editor on a copy of one of a controller's scenes, read whole, or on a new one
+  async _edit(ctl, scene) {
+    if (!ctl || this._editor) return;
+    try {
+      const plugins = (await this._hass.callWS({ type: `${DOMAIN}/plugins`, entry_id: ctl.entry_id })).plugins || [];
+      const whole = scene ? (await this._hass.callWS({ type: `${DOMAIN}/scene`, entry_id: ctl.entry_id, scene: scene.name })).scene : null;
+      this._editor = new SceneEditor(this, ctl, plugins, whole || newScene(plugins, ctl), whole ? { entry_id: ctl.entry_id, name: scene.name } : null);
+    } catch (err) {
+      this._toast(message(err));
+    }
   }
 
   _renameDialog(ctl, scene) {
@@ -918,7 +1072,7 @@ class NanoleafAuroraCard extends HTMLElement {
         this._dialog.close();
         this._toast(`Renamed to ${r.to}`);
       } catch (err) {
-        error.textContent = err && err.message ? err.message : String(err);
+        error.textContent = message(err);
         error.hidden = false;
       }
     });
@@ -942,11 +1096,681 @@ class NanoleafAuroraCard extends HTMLElement {
         this._dialog.close();
         this._toast(`Deleted ${scene.name}. Its backup is in ${(out.backup || '').split('/').slice(-2).join('/')}`);
       } catch (err) {
-        error.textContent = err && err.message ? err.message : String(err);
+        error.textContent = message(err);
         error.hidden = false;
       }
     }));
     cancel.focus();
+  }
+}
+
+// ---- the scene editor ----------------------------------------------------------------------------------------------------------------
+
+// how the dialogs say what happened to a scene on each controller
+const COPIED = { added: 'copied', replaced: 'replaced', unchanged: 'already had it', refused: 'not copied', failed: 'failed' };
+const SAVED = { added: 'saved', replaced: 'saved over the old one', unchanged: 'already had it', refused: 'not saved', failed: 'failed' };
+
+// the motion a new scene starts with
+const FLOW = '027842e4-e1d6-4a4c-a731-be74a1ebd4cf';
+
+// what the editor calls the options a motion takes, and how it shows their values; one it does not know goes by its own name
+const SECONDS = (v) => `${(v / 10).toFixed(1).replace(/\.0$/, '')} s`;
+const OPTIONS = {
+  transTime: { label: 'Transition', show: SECONDS },
+  delayTime: { label: 'Pause', show: SECONDS },
+  linDirection: { label: 'Direction' },
+  loop: { label: 'Loop' },
+  nColorsPerFrame: { label: 'Colours at once' },
+  mainColorProb: { label: 'First colour', show: (v) => `${Math.round(v)}%` },
+};
+
+function rgbToHsb([r, g, b]) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let hue = 0;
+  if (d) hue = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { hue: Math.round((hue * 60 + 360) % 360) % 360, saturation: Math.round(max ? (d / max) * 100 : 0), brightness: Math.round((max / 255) * 100) };
+}
+
+const hexOf = (c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+
+// whether a value is one an option of a motion takes
+function fits(option, value) {
+  if (value === undefined || value === null) return false;
+  if (option.type === 'bool') return typeof value === 'boolean';
+  if (option.type === 'string') return typeof value === 'string' && (!Array.isArray(option.strings) || option.strings.includes(value));
+  return typeof value === 'number' && !(value < option.minValue) && !(value > option.maxValue);
+}
+
+// a motion's options for a scene: the value the scene had where the motion takes it, the motion's own default where not
+function optionsFor(plugin, old) {
+  const had = new Map((Array.isArray(old) ? old : []).filter((o) => o && typeof o.name === 'string').map((o) => [o.name, o.value]));
+  return ((plugin?.pluginConfig) || []).map((c) => ({ name: c.name, value: fits(c, had.get(c.name)) ? had.get(c.name) : c.defaultValue }));
+}
+
+// a scene to start from, shaped like the ones the controller writes: Flow, in blues, under a name the controller does not have yet
+function newScene(plugins, ctl) {
+  const flow = plugins.find((p) => p.uuid === FLOW) || plugins.find((p) => p.type === 'color');
+  let name = 'New scene';
+  for (let i = 2; ctl.scenes.some((x) => x.name === name); i++) name = `New scene ${i}`;
+  const palette = [[218, 92, 57], [207, 87, 90], [187, 100, 83], [187, 43, 92]].map(([hue, saturation, brightness]) => ({ hue, saturation, brightness, probability: 0 }));
+  return { version: '2.0', animName: name, animType: 'plugin', colorType: 'HSB', palette, pluginType: flow ? flow.type : 'color', pluginUuid: flow ? flow.uuid : FLOW, pluginOptions: optionsFor(flow, []), hasOverlay: false };
+}
+
+// fills a thin slider's track up to its thumb
+function paintRange(input) {
+  const min = Number(input.min), max = Number(input.max);
+  const pct = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
+  input.style.setProperty('--track', `linear-gradient(to right, var(--primary-color) ${pct}%, var(--nla-rail) ${pct}%)`);
+}
+
+// The scene editor: a scene's motion, palette and options, with a preview on a controller's layout. It works on a copy; nothing reaches
+// a controller until it is shown or saved, and saving goes through the same checks and backups as a copy. Fields the form does not show
+// are kept as they were read.
+class SceneEditor {
+  constructor(card, home, plugins, scene, origin) {
+    this.card = card;
+    this.home = home;
+    this.plugins = plugins;
+    this.scene = scene;
+    // the controller and name it was read from or last saved as; null for a scene not saved anywhere yet
+    this.origin = origin;
+    this.saved = JSON.stringify(scene);
+    this.chosen = 0;
+    this.target = home.entry_id;
+    this.view = { ...card._view };
+    this.speed = 1;
+    this.paused = false;
+    this.t = 0;
+    this.note = null;
+
+    this._build();
+    this._render();
+    this.dialog.showModal();
+    if (scene.animType !== 'plugin') this._json();
+  }
+
+  // ---- building it once ----------------------------------------------------------------------------------------------------------
+
+  _build() {
+    const card = this.card;
+    const round = (label, mark, run, extra = {}) => h('button', { type: 'button', class: 'round', 'aria-label': label, title: label, onclick: run, ...extra }, typeof mark === 'string' ? icon(mark) : mark);
+    const tool = (label, d, run, cls) => h('button', { type: 'button', class: `ed-icon${cls ? ` ${cls}` : ''}`, 'aria-label': label, title: label, onclick: run }, icon(d, 18));
+
+    // the bar along the top
+    this.nameInput = h('input', { type: 'text', maxlength: 255, autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Scene name' });
+    this.nameInput.value = this.scene.animName || '';
+    this.nameInput.addEventListener('input', () => { this.scene.animName = this.nameInput.value.trim(); this._changed(); });
+    this.status = [h('span', { class: 'ed-status', role: 'status' }), h('span', { class: 'ed-status' })];
+    this.showBtn = h('button', { type: 'button', class: 'ed-show', text: 'Show on', onclick: () => this._show(this.showBtn) });
+    this.showPick = h('button', { type: 'button', class: 'ed-pick', 'aria-label': 'Which controller to show it on', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => this._pickTarget(this.showPick) }, h('span'), icon(ICONS.down, 16));
+    this.saveBtn = h('button', { type: 'button', class: 'ed-save', text: 'Save to controller…', onclick: () => this._saveDialog() });
+    const moreItems = () => [
+      { icon: ICONS.library, text: 'Save to library', run: () => this._toLibrary() },
+      this.jsonPane.hidden ? { icon: ICONS.code, text: 'Edit as JSON', run: () => this._json() } : { icon: ICONS.edit, text: 'Back to the form', disabled: this.scene.animType !== 'plugin', run: () => this._form() },
+    ];
+    this.more = round('More: save to library, edit as JSON', DOTS(), () => card._popup(this.more, moreItems(), null, null, this.dialog), { 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+    const top = h('div', { class: 'ed-top' },
+      round('Close the editor', ICONS.close, () => this._close(), { class: 'round ed-close' }),
+      h('label', { class: 'ed-name' }, h('span', { class: 'ed-small', text: 'Scene name' }), this.nameInput),
+      this.status[0],
+      h('span', { class: 'ed-split' }, this.showBtn, this.showPick),
+      this.saveBtn,
+      this.more);
+
+    this.confirm = h('div', { class: 'ed-confirm', hidden: true, role: 'alert' },
+      h('span', { text: 'Close without saving your changes?' }),
+      h('span', { class: 'ed-grow' }),
+      h('button', { type: 'button', text: 'Keep editing', onclick: () => { this.confirm.hidden = true; } }),
+      h('button', { type: 'button', class: 'danger', text: 'Close without saving', onclick: () => this.dialog.close() }));
+
+    // the motion
+    this.motionName = h('span', { class: 'ed-big' });
+    this.motionBtn = h('button', { type: 'button', class: 'ed-motion', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => this._pickMotion() }, h('span', { class: 'ed-col' }, h('span', { class: 'ed-small', text: 'Motion' }), this.motionName), icon(ICONS.down, 20));
+    this.motionNote = h('div', { class: 'ed-note' });
+    this.motionBox = h('div', { class: 'ed-section ed-tight' }, this.motionBtn, this.motionNote);
+
+    // the palette, and the colour picked in it
+    this.paletteCount = h('span', { class: 'ed-small' });
+    this.chips = h('div', { class: 'ed-chips' });
+    const slider = (label, max, part) => {
+      const input = h('input', { type: 'range', class: 'ed-range', min: 0, max, step: 1, 'aria-label': label });
+      const out = h('span', { class: 'ed-val' });
+      input.addEventListener('input', () => this._setColour({ [part]: Number(input.value) }));
+      return { input, out, row: h('label', { class: 'ed-hsb' }, h('span', { text: label }), input, out) };
+    };
+    this.hsb = { hue: slider('Hue', 359, 'hue'), saturation: slider('Saturation', 100, 'saturation'), brightness: slider('Brightness', 100, 'brightness') };
+    this.hsb.hue.input.style.setProperty('--track', 'linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)');
+    this.hex = h('input', { type: 'text', class: 'ed-hex', maxlength: 7, autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Hex colour' });
+    this.hex.addEventListener('change', () => this._fromHex());
+    this.hex.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this._fromHex(); } });
+    this.earlier = tool('Move it earlier', ICONS.left, () => this._move(-1));
+    this.later = tool('Move it later', ICONS.right, () => this._move(1));
+    this.another = tool('Another of this colour', ICONS.copy, () => this._duplicate());
+    this.remove = tool('Take it out of the palette', ICONS.delete, () => this._remove(), 'danger');
+    this.colourBox = h('div', { class: 'ed-colour' }, this.hsb.hue.row, this.hsb.saturation.row, this.hsb.brightness.row,
+      h('div', { class: 'ed-tools' }, h('label', { class: 'ed-hexlabel' }, 'Hex', this.hex), h('span', { class: 'ed-grow' }), this.earlier, this.later, this.another, this.remove));
+    this.paletteBox = h('div', { class: 'ed-section' }, h('div', { class: 'ed-head' }, h('span', { class: 't', text: 'Palette' }), this.paletteCount), this.chips, this.colourBox);
+
+    // the motion's options
+    this.options = h('div', { class: 'ed-opts' });
+    this.optionsBox = h('div', { class: 'ed-section ed-tight' }, h('div', { class: 'ed-head' }, h('span', { class: 't', text: 'Options' })), this.options);
+    this.form = h('div', { class: 'ed-fields' }, this.motionBox, this.paletteBox, this.optionsBox);
+
+    // the whole scene as text, for fields the form does not show and scenes it cannot
+    this.jsonArea = h('textarea', { spellcheck: 'false', autocomplete: 'off', 'aria-label': 'The scene as JSON' });
+    this.jsonError = h('div', { class: 'ed-error', hidden: true, role: 'alert' });
+    this.jsonNote = h('div', { class: 'ed-note' });
+    this.jsonPane = h('div', { class: 'ed-json', hidden: true }, this.jsonNote, this.jsonArea, this.jsonError,
+      h('div', { class: 'ed-row' }, h('span', { class: 'ed-grow' }), h('button', { type: 'button', class: 'ed-text', text: 'Cancel', onclick: () => this._form() }), h('button', { type: 'button', class: 'ed-save', text: 'Apply', onclick: () => this._applyJson() })));
+
+    // the preview
+    this.pic = picture('edglow', "The scene on the controller's layout, as it would move");
+    this.previewPick = h('button', { type: 'button', class: 'ed-target', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => this._pickTarget(this.previewPick) }, h('span'), icon(ICONS.down, 16));
+    this.speedInput = h('input', { type: 'range', class: 'ed-range ed-thin', min: -2, max: 2, step: 1, 'aria-label': 'Preview speed' });
+    this.speedInput.value = '0';
+    this.speedOut = h('span', { class: 'ed-val', text: '1×' });
+    this.speedInput.addEventListener('input', () => {
+      this.speed = 2 ** Number(this.speedInput.value);
+      this.speedOut.textContent = `${this.speed}×`;
+      this.speedInput.setAttribute('aria-valuetext', `${this.speed} times`);
+      paintRange(this.speedInput);
+    });
+    paintRange(this.speedInput);
+    this.pauseBtn = h('button', { type: 'button', class: 'ed-icon', onclick: () => { this.paused = !this.paused; this._renderPause(); } });
+    this.flipBtn = h('button', { type: 'button', 'aria-label': 'Mirror the picture', title: 'Mirror the picture', onclick: () => this._setView({ flip: !this.view.flip }) }, icon(ICONS.mirror, 18));
+    const turn = h('button', { type: 'button', 'aria-label': 'Turn the picture', title: 'Turn the picture', onclick: () => this._setView({ turn: (this.view.turn + 30) % 360 }) }, icon(ICONS.turn, 18));
+    this.caption = h('div', { class: 'caption ed-cap' });
+    const preview = h('div', { class: 'ed-preview' },
+      h('div', { class: 'ed-bar' }, this.previewPick, h('span', { class: 'ed-grow' }), h('label', { class: 'ed-speed' }, 'Speed', this.speedInput, this.speedOut), this.pauseBtn),
+      h('div', { class: 'ed-stage' }, this.pic.svg, h('div', { class: 'tools' }, turn, this.flipBtn), this.caption),
+      h('div', { class: 'ed-note ed-footnote', text: 'A likeness worked out from the scene. Show on puts it on the real panels without saving; the controller goes back to its own scene when another one starts.' }));
+
+    // on a phone the two buttons sit along the bottom
+    this.footShow = h('button', { type: 'button', class: 'ed-outline', text: 'Show on panels', onclick: () => this._show(this.footShow) });
+    this.footSave = h('button', { type: 'button', class: 'ed-save', text: 'Save to controller…', onclick: () => this._saveDialog() });
+    const foot = h('div', { class: 'ed-foot' }, this.status[1], h('div', { class: 'ed-row' }, this.footShow, this.footSave));
+
+    this.dialog = h('dialog', { class: 'editor', 'aria-label': 'Scene editor' }, top, this.confirm, h('div', { class: 'ed-body' }, h('div', { class: 'ed-form' }, this.form, this.jsonPane), preview), foot);
+    this.dialog.addEventListener('cancel', (e) => { e.preventDefault(); this._close(); });
+    this.dialog.addEventListener('close', () => this._gone());
+    card.shadowRoot.append(this.dialog);
+  }
+
+  // ---- showing the scene ---------------------------------------------------------------------------------------------------------
+
+  // the whole form again, from the scene
+  _render() {
+    const plugin = this._plugin();
+    const form = this.scene.animType === 'plugin';
+    this.motionBox.hidden = this.paletteBox.hidden = this.optionsBox.hidden = !form;
+    this.motionName.textContent = plugin ? plugin.name : 'A motion this controller does not have';
+    this.motionNote.textContent = !plugin ? 'Pick one of the controller\'s own.' : plugin.type === 'rhythm' ? `${plugin.description || ''} It needs the Rhythm module.` : plugin.description || '';
+    this._renderChips();
+    this._renderColour();
+    this._renderOptions(plugin);
+    this.refresh();
+  }
+
+  _renderChips() {
+    const palette = Array.isArray(this.scene.palette) ? this.scene.palette : [];
+    this.chosen = Math.max(0, Math.min(this.chosen, palette.length - 1));
+    this.paletteCount.textContent = palette.length === 1 ? '1 colour' : `${palette.length} colours, in the order they appear`;
+    const focused = this.chips.contains(this.card.shadowRoot.activeElement);
+    const chips = palette.map((c, i) => {
+      const chip = h('button', { type: 'button', class: 'ed-chip', 'aria-label': `Colour ${i + 1}`, 'aria-pressed': String(i === this.chosen), onclick: () => { this.chosen = i; this._renderChips(); this._renderColour(); } });
+      chip.style.background = css(hsb(c.hue, c.saturation, c.brightness));
+      return chip;
+    });
+    const add = h('button', { type: 'button', class: 'ed-chip ed-add', 'aria-label': 'Add a colour', title: 'Add a colour', onclick: () => this._add() }, icon(ICONS.add, 18));
+    this.chips.replaceChildren(...chips, add);
+    if (focused && chips[this.chosen]) chips[this.chosen].focus();
+  }
+
+  _renderColour() {
+    const palette = Array.isArray(this.scene.palette) ? this.scene.palette : [];
+    const c = palette[this.chosen];
+    this.colourBox.hidden = !c;
+    if (!c) return;
+
+    const v = { hue: num(c.hue, 0), saturation: num(c.saturation, 0), brightness: num(c.brightness, 0) };
+    for (const part of Object.keys(this.hsb)) {
+      this.hsb[part].input.value = String(Math.round(v[part]));
+      this.hsb[part].out.textContent = String(Math.round(v[part]));
+    }
+    this.hsb.saturation.input.style.setProperty('--track', `linear-gradient(to right, ${css(hsb(v.hue, 0, Math.max(30, v.brightness)))}, ${css(hsb(v.hue, 100, Math.max(30, v.brightness)))})`);
+    this.hsb.brightness.input.style.setProperty('--track', `linear-gradient(to right, #000, ${css(hsb(v.hue, v.saturation, 100))})`);
+    if (this.card.shadowRoot.activeElement !== this.hex) this.hex.value = hexOf(hsb(v.hue, v.saturation, v.brightness));
+    this.earlier.disabled = this.chosen === 0;
+    this.later.disabled = this.chosen === palette.length - 1;
+    this.remove.disabled = palette.length <= 1;
+  }
+
+  _renderOptions(plugin) {
+    const config = (plugin?.pluginConfig) || [];
+    if (!config.length) {
+      this.options.replaceChildren(h('div', { class: 'ed-note', text: plugin && plugin.type === 'rhythm' ? 'It takes no options: it follows the music.' : 'This motion takes no options.' }));
+      return;
+    }
+    this.options.replaceChildren(...config.map((c) => this._option(c)));
+  }
+
+  // one option's row, built from what the controller says the option takes
+  _option(c) {
+    const look = OPTIONS[c.name] || { label: c.name };
+    const had = this._value(c.name);
+    const now = fits(c, had) ? had : c.defaultValue;
+
+    if (c.type === 'bool') {
+      const input = h('input', { type: 'checkbox', 'aria-label': look.label });
+      input.checked = !!now;
+      input.addEventListener('change', () => this._set(c.name, input.checked));
+      return toggleRow(input, look.label);
+    }
+    if (c.type === 'string' && Array.isArray(c.strings)) {
+      const group = h('span', { class: 'ed-seg', role: 'group', 'aria-label': look.label });
+      for (const value of c.strings) {
+        group.append(h('button', { type: 'button', text: value.charAt(0).toUpperCase() + value.slice(1), 'aria-pressed': String(value === now), onclick: (e) => {
+          for (const b of group.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+          this._set(c.name, value);
+        } }));
+      }
+      return h('div', { class: 'ed-opt ed-wide' }, h('span', { text: look.label }), group);
+    }
+    if (c.type === 'int' || c.type === 'double') {
+      const min = num(c.minValue, 0), max = num(c.maxValue, 100);
+      // a long range is spread so the short end, where most scenes sit, gets most of the slider
+      const wide = max - min > 100;
+      const toPos = (v) => (wide ? Math.round(Math.sqrt((v - min) / (max - min)) * 1000) : v);
+      const fromPos = (p) => Math.max(min, Math.min(max, wide ? Math.round(min + (max - min) * (p / 1000) ** 2) : p));
+      const input = h('input', { type: 'range', class: 'ed-range ed-thin', min: wide ? 0 : min, max: wide ? 1000 : max, step: 1, 'aria-label': look.label });
+      const out = h('span', { class: 'ed-val' });
+      const show = (v) => {
+        out.textContent = look.show ? look.show(v) : String(v);
+        input.setAttribute('aria-valuetext', out.textContent);
+        paintRange(input);
+      };
+      input.value = String(toPos(num(now, min)));
+      show(num(now, min));
+      input.addEventListener('input', () => { const v = fromPos(Number(input.value)); show(v); this._set(c.name, v); });
+      return h('label', { class: 'ed-opt' }, h('span', { text: look.label }), input, out);
+    }
+    return h('div', { class: 'ed-opt' }, h('span', { text: look.label }), h('span', { class: 'ed-note', text: JSON.stringify(now) }));
+  }
+
+  _renderPause() {
+    const label = this.paused ? 'Play the preview' : 'Pause the preview';
+    this.pauseBtn.setAttribute('aria-label', label);
+    this.pauseBtn.title = label;
+    this.pauseBtn.replaceChildren(icon(this.paused ? ICONS.play : ICONS.pause, 20));
+  }
+
+  // what depends on the scene or the controllers but is not the form: the status, the buttons, the preview
+  refresh() {
+    const ctl = this._targetCtl();
+    const name = ctl ? ctl.name : 'no controller';
+    const usable = !!ctl && ctl.reachable && !ctl.upgrading;
+    const problem = this._problem();
+
+    this.showPick.firstChild.textContent = name;
+    this.previewPick.firstChild.textContent = `Preview on ${name}, ${litCount(ctl)} panels`;
+    this.caption.textContent = `on ${name}'s layout`;
+    for (const b of [this.showBtn, this.footShow]) b.disabled = !!problem || !usable;
+    for (const b of [this.saveBtn, this.footSave]) b.disabled = !!problem;
+    this.flipBtn.setAttribute('aria-pressed', String(!!this.view.flip));
+    this._renderPause();
+
+    let text = '', bad = false;
+    if (problem) { text = problem; bad = true; }
+    else if (this.note) { text = this.note.text; bad = this.note.bad; }
+    else if (this._dirty()) text = this.origin ? 'Changed, not saved' : 'Not saved yet';
+    else text = this.origin ? `As saved on ${this._name(this.origin.entry_id)}` : 'Not saved yet';
+    for (const el of this.status) {
+      el.textContent = text;
+      el.title = text;
+      el.classList.toggle('bad', bad);
+    }
+
+    const sig = JSON.stringify([ctl?.layout, ctl?.orientation, this.view]);
+    if (sig !== this.layoutSig) {
+      this.layoutSig = sig;
+      setPanels(this.pic, ctl ? place(ctl, this.view) : null);
+    }
+    const scene = this.scene;
+    this.lit = scene.animType === 'plugin' ? sampler({ palette: scene.palette, options: this._options(), pluginUuid: scene.pluginUuid, kind: scene.pluginType }) : null;
+  }
+
+  // drawn by the card, thirty times a second
+  frame(now, still) {
+    const dt = this.at ? Math.min(0.1, (now - this.at) / 1000) : 0;
+    this.at = now;
+    if (!this.paused && !still) this.t += dt * this.speed;
+    const lit = this.lit;
+    lightUp(this.pic, lit ? (p) => lit(this.t, p) : null, 1);
+  }
+
+  // ---- reading the scene ---------------------------------------------------------------------------------------------------------
+
+  _plugin() {
+    return this.plugins.find((p) => p.uuid === this.scene.pluginUuid) || null;
+  }
+
+  _value(name) {
+    const o = (Array.isArray(this.scene.pluginOptions) ? this.scene.pluginOptions : []).find((x) => x && x.name === name);
+    return o ? o.value : undefined;
+  }
+
+  _options() {
+    const out = {};
+    for (const o of Array.isArray(this.scene.pluginOptions) ? this.scene.pluginOptions : []) if (o && typeof o.name === 'string') out[o.name] = o.value;
+    return out;
+  }
+
+  // the scene as the card's rows describe one, to tell whether a controller has it already
+  _described() {
+    return { type: this.scene.animType, pluginUuid: this.scene.pluginUuid, palette: this.scene.palette, options: this._options() };
+  }
+
+  _targetCtl() {
+    const all = this.card._controllers;
+    return all.find((c) => c.entry_id === this.target) || all.find((c) => c.entry_id === this.home.entry_id) || null;
+  }
+
+  _name(entryId) {
+    const c = this.card._controllers.find((x) => x.entry_id === entryId);
+    return c ? c.name : 'a controller';
+  }
+
+  _dirty() {
+    return JSON.stringify(this.scene) !== this.saved;
+  }
+
+  // what stops it being shown or saved, if anything
+  _problem() {
+    const name = typeof this.scene.animName === 'string' ? this.scene.animName.trim() : '';
+    if (!name) return 'Give it a name';
+    if (/^\*.*\*$/.test(name)) return 'Names between stars are the controller\'s own';
+    if (this.scene.animType === 'plugin' && !(Array.isArray(this.scene.palette) && this.scene.palette.length)) return 'Add a colour';
+    return '';
+  }
+
+  // ---- changing the scene --------------------------------------------------------------------------------------------------------
+
+  _changed() {
+    this.note = null;
+    this.confirm.hidden = true;
+    this.refresh();
+  }
+
+  _say(text, bad = false) {
+    this.note = { text, bad };
+    this.refresh();
+  }
+
+  _set(name, value) {
+    if (!Array.isArray(this.scene.pluginOptions)) this.scene.pluginOptions = [];
+    const o = this.scene.pluginOptions.find((x) => x && x.name === name);
+    if (o) o.value = value;
+    else this.scene.pluginOptions.push({ name, value });
+    this._changed();
+  }
+
+  _setMotion(plugin) {
+    if (plugin.uuid === this.scene.pluginUuid) return;
+    this.scene.pluginUuid = plugin.uuid;
+    this.scene.pluginType = plugin.type;
+    // the old motion's options go; the new one's keep a value the old had where it fits, and a scene that moves to sound has none
+    const options = optionsFor(plugin, this.scene.pluginOptions);
+    if (options.length) this.scene.pluginOptions = options;
+    else delete this.scene.pluginOptions;
+    this._render();
+    this._changed();
+  }
+
+  _setColour(change) {
+    const palette = this.scene.palette;
+    if (!Array.isArray(palette) || !palette[this.chosen]) return;
+    const c = { ...palette[this.chosen], ...change };
+    palette[this.chosen] = c;
+    const chip = this.chips.children[this.chosen];
+    if (chip) chip.style.background = css(hsb(c.hue, c.saturation, c.brightness));
+    this._renderColour();
+    this._changed();
+  }
+
+  _fromHex() {
+    const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(this.hex.value.trim());
+    const c = (this.scene.palette || [])[this.chosen];
+    if (!m) {
+      if (c) this.hex.value = hexOf(hsb(c.hue, c.saturation, c.brightness));
+      return;
+    }
+    const v = m[1].length === 3 ? [...m[1]].map((x) => x + x).join('') : m[1];
+    this._setColour(rgbToHsb([0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16))));
+  }
+
+  _palette(work) {
+    if (!Array.isArray(this.scene.palette)) this.scene.palette = [];
+    work(this.scene.palette);
+    this._renderChips();
+    this._renderColour();
+    this._changed();
+  }
+
+  // a new colour after the picked one, turned a little round the wheel from it
+  _add() {
+    this._palette((palette) => {
+      const from = palette[this.chosen];
+      const next = from ? { ...from, hue: Math.round(num(from.hue, 0) + 40) % 360 } : { hue: 200, saturation: 100, brightness: 100, probability: 0 };
+      const at = from ? this.chosen + 1 : palette.length;
+      palette.splice(at, 0, next);
+      this.chosen = at;
+    });
+  }
+
+  _duplicate() {
+    this._palette((palette) => {
+      palette.splice(this.chosen + 1, 0, { ...palette[this.chosen] });
+      this.chosen += 1;
+    });
+  }
+
+  _move(by) {
+    this._palette((palette) => {
+      const to = this.chosen + by;
+      if (to < 0 || to >= palette.length) return;
+      [palette[this.chosen], palette[to]] = [palette[to], palette[this.chosen]];
+      this.chosen = to;
+    });
+  }
+
+  _remove() {
+    this._palette((palette) => {
+      if (palette.length > 1) palette.splice(this.chosen, 1);
+    });
+  }
+
+  _setView(change) {
+    this.view = { ...this.view, ...change };
+    this.refresh();
+  }
+
+  // ---- menus ---------------------------------------------------------------------------------------------------------------------
+
+  _pickMotion() {
+    const item = (p) => ({ checked: p.uuid === this.scene.pluginUuid, text: p.name, run: () => this._setMotion(p) });
+    const colour = this.plugins.filter((p) => p.type !== 'rhythm');
+    const sound = this.plugins.filter((p) => p.type === 'rhythm');
+    const items = [...colour.map(item), ...(sound.length ? [{ heading: 'Moves to sound' }, ...sound.map(item)] : [])];
+    this.card._popup(this.motionBtn, items, null, null, this.dialog);
+  }
+
+  _pickTarget(opener) {
+    const items = this.card._controllers.map((c) => ({ checked: c.entry_id === this.target, text: c.name, disabled: !c.reachable || !!c.upgrading, run: () => { this.target = c.entry_id; this.refresh(); } }));
+    this.card._popup(opener, items, null, null, this.dialog);
+  }
+
+  // ---- doing things --------------------------------------------------------------------------------------------------------------
+
+  async _busy(button, text, work) {
+    const was = button.textContent;
+    button.disabled = true;
+    button.textContent = text;
+    try {
+      await work();
+    } finally {
+      button.textContent = was;
+      this.refresh();
+    }
+  }
+
+  _show(button) {
+    const ctl = this._targetCtl();
+    if (!ctl || this._problem()) return;
+    this._busy(button, 'Showing…', async () => {
+      try {
+        await this.card._action('show_scene', { device_id: [ctl.device_id], scene_data: this.scene });
+        this._say(`Showing on ${ctl.name}, not saved`);
+      } catch (err) {
+        this._say(message(err), true);
+      }
+    });
+  }
+
+  async _toLibrary() {
+    if (this._problem()) return;
+    try {
+      const out = await this.card._action('save_to_library', { scene_data: this.scene });
+      this._say(`Kept in the library as ${out.file}`);
+    } catch (err) {
+      this._say(message(err), true);
+    }
+  }
+
+  // Which controllers to save it to, on top of the editor. Saving it back over the scene it was opened from is what most saves are, so
+  // that replaces without asking; any other scene of the name is only replaced when the switch says so.
+  _saveDialog() {
+    if (this._problem()) return;
+    const card = this.card;
+    const scene = this.scene;
+    const name = scene.animName;
+    const back = this.origin && this.origin.name === name ? this.origin.entry_id : null;
+    const chosen = new Set();
+    const go = h('button', { type: 'button', class: 'filled' });
+    const count = () => { go.textContent = `Save to ${chosen.size}`; go.disabled = chosen.size === 0; };
+
+    const rows = card._controllers.map((c) => {
+      const there = c.scenes.find((x) => x.name === name);
+      const usable = c.reachable && !c.upgrading;
+      let why = "doesn't have it", warn = false;
+      if (!usable) why = 'not answering';
+      else if (there && alike(there, this._described())) why = 'has it already';
+      else if (there && c.entry_id === back) why = 'has the one you opened, which this replaces';
+      else if (there) { why = 'has a different scene of this name'; warn = true; }
+      const pick = usable && c.entry_id === this.target;
+      if (pick) chosen.add(c.device_id);
+      const box = h('input', { type: 'checkbox', checked: pick, disabled: !usable, 'aria-label': c.name, onchange: () => { if (box.checked) chosen.add(c.device_id); else chosen.delete(c.device_id); count(); } });
+      return h('label', { class: `check${usable ? '' : ' off'}` }, box, h('span', { class: 'what' }, h('span', { class: 'n', text: c.name }), h('span', { class: `why${warn ? ' warn' : ''}`, text: why })));
+    });
+    const select = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Start it there once saved' });
+    const force = h('input', { type: 'checkbox', checked: !!back, 'aria-label': 'Replace a different scene of the same name' });
+    count();
+
+    const cancel = h('button', { type: 'button', text: 'Cancel', onclick: () => card._dialog.close() });
+    const error = card._open(`Save ${name}`, 'to the controllers you pick', [
+      h('div', { class: 'targets' }, rows),
+      h('div', { class: 'switches' }, toggleRow(select, 'Start it there once saved'), toggleRow(force, 'Replace a different scene of the same name')),
+      h('div', { class: 'note', text: 'Each controller is backed up before anything is written to it, and the scene is read back afterwards.' }),
+    ], [cancel, go]);
+
+    go.addEventListener('click', card._busy(go, 'Saving…', async () => {
+      error.hidden = true;
+      const ids = [...chosen];
+      const sent = JSON.stringify(scene);
+      try {
+        const out = await card._action('push_scene', { device_id: ids, scene_data: scene, select: select.checked, force: force.checked });
+        const results = out.results || [];
+        const said = results.map((r) => card._said(r, SAVED));
+        const landed = results.findIndex((r) => !r.error && (r.results || []).some((x) => ['added', 'replaced', 'unchanged'].includes(x.outcome)));
+        if (landed >= 0) {
+          const c = card._controllers.find((x) => x.device_id === ids[landed]);
+          this.saved = sent;
+          this.origin = { entry_id: c ? c.entry_id : this.target, name };
+        }
+        const bad = results.some((r) => r.error || (r.results || []).some((x) => x.outcome === 'refused' || x.outcome === 'failed'));
+        if (bad) {
+          error.textContent = said.join(' ');
+          error.hidden = false;
+          this.refresh();
+          return;
+        }
+        card._dialog.close();
+        this._say(said.join(' '));
+      } catch (err) {
+        error.textContent = message(err);
+        error.hidden = false;
+      }
+    }));
+    go.disabled = chosen.size === 0;
+  }
+
+  _json() {
+    this.jsonArea.value = JSON.stringify(this.scene, null, 2);
+    this.jsonError.hidden = true;
+    const form = this.scene.animType === 'plugin';
+    this.jsonNote.textContent = form ? 'The whole scene, as a controller will get it. Apply puts it back in the form.' : 'This scene is not a motion and a palette, so the form cannot show it. Here it is whole, as a controller will get it.';
+    this.form.hidden = true;
+    this.jsonPane.hidden = false;
+    this.jsonArea.focus();
+  }
+
+  // back to the form; a scene the form cannot show stays here, with what was typed put back as it was
+  _form() {
+    if (this.scene.animType !== 'plugin') {
+      this.jsonArea.value = JSON.stringify(this.scene, null, 2);
+      this.jsonError.hidden = true;
+      return;
+    }
+    this.jsonPane.hidden = true;
+    this.form.hidden = false;
+  }
+
+  _applyJson() {
+    const fail = (text) => { this.jsonError.textContent = text; this.jsonError.hidden = false; };
+    let value;
+    try {
+      value = JSON.parse(this.jsonArea.value);
+    } catch (err) {
+      return fail(`That is not JSON: ${err.message}`);
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return fail('A scene is one object, between { and }.');
+    if (typeof value.animName !== 'string') return fail('A scene needs an animName.');
+
+    this.scene = value;
+    this.chosen = 0;
+    this.nameInput.value = value.animName;
+    this.scene.animName = value.animName.trim();
+    this._render();
+    this._changed();
+    if (value.animType === 'plugin') this._form();
+    else this.jsonError.hidden = true;
+  }
+
+  // ---- closing -------------------------------------------------------------------------------------------------------------------
+
+  // with changes not saved it asks first, in the editor; asked again, it closes
+  _close() {
+    if (this._dirty() && this.confirm.hidden) {
+      this.confirm.hidden = false;
+      this.confirm.querySelector('button').focus();
+      return;
+    }
+    this.dialog.close();
+  }
+
+  _gone() {
+    this.card._closeMenus();
+    this.dialog.remove();
+    if (this.card._editor === this) this.card._editor = null;
   }
 }
 
@@ -992,5 +1816,5 @@ if (!customElements.get(CARD)) {
   customElements.define(CARD, NanoleafAuroraCard);
   customElements.define(`${CARD}-editor`, NanoleafAuroraCardEditor);
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: CARD, name: 'Nanoleaf Aurora', description: 'The panels lit as the scene moves, with the controller\'s scenes to start, copy, rename and delete.', preview: true, documentationURL: 'https://github.com/katbyte/nanoleaf-aurora-taproot-ha' });
+  window.customCards.push({ type: CARD, name: 'Nanoleaf Aurora', description: 'The panels lit as the scene moves, with the controller\'s scenes to start, edit, copy, rename and delete.', preview: true, documentationURL: 'https://github.com/katbyte/nanoleaf-aurora-taproot-ha' });
 }

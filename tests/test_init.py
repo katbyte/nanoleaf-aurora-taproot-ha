@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+import hashlib
+from unittest.mock import patch
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
+from custom_components.nanoleaf_aurora import FRONTEND
+from custom_components.nanoleaf_aurora.const import CARD_FILE, CARD_URL
 from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_EFFECT, ATTR_EFFECT_LIST, ATTR_TRANSITION
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -108,3 +112,16 @@ async def test_wrong_token_asks_to_connect_again(hass: HomeAssistant, fake: Fake
     assert not await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert any(f["context"]["source"] == "reauth" for f in hass.config_entries.flow.async_progress())
+
+
+async def test_the_card_address_changes_with_the_card(hass: HomeAssistant, fake: FakeController) -> None:
+    hass.config.components.add("frontend")
+    with patch("custom_components.nanoleaf_aurora.add_extra_js_url") as added:
+        entry = entry_for(fake)
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    stamp = hashlib.sha256((FRONTEND / CARD_FILE).read_bytes()).hexdigest()[:12]
+    added.assert_called_once_with(hass, f"{CARD_URL}?v={stamp}")
+    assert await hass.config_entries.async_unload(entry.entry_id)

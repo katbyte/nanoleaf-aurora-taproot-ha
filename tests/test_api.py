@@ -66,7 +66,9 @@ async def test_writes(client: Client, fake: FakeController) -> None:
     await client.set_controller_buttons(False)
     await client.set_scene_transition(False)
     await client.set_power_loss_recovery(False)
-    assert not (fake.buttons or fake.fade or fake.plr)
+    assert not fake.buttons
+    assert not fake.fade
+    assert not fake.plr
     await client.trigger_firmware_upgrade()
     assert fake.triggered == 1
 

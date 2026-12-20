@@ -17,7 +17,8 @@ def test_round_trip_keeps_every_byte() -> None:
 
 def test_indent_and_compact_keep_numbers_as_written() -> None:
     pretty = indent(RAW)
-    assert "100.0" in pretty and "1.50" in pretty
+    assert "100.0" in pretty
+    assert "1.50" in pretty
     assert compact(pretty) == RAW
 
 

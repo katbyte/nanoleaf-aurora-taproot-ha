@@ -5,3 +5,7 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
+.tools/bin/
+.tools/venv/
+.tools/npm/
+.coverage-report/

@@ -1,0 +1,7 @@
+// Configuration for biome (https://biomejs.dev), run by `make jslint` on the card.
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  // lines are never broken, however long, so biome only lints
+  "formatter": { "enabled": false },
+  "linter": { "enabled": true, "rules": { "preset": "recommended" } }
+}

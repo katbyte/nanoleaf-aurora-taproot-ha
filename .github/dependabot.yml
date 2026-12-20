@@ -1,0 +1,27 @@
+---
+version: 2
+updates:
+  # one PR for every action that moved: actions published together must be bumped together
+  # (codeql-action's init and analyze refuse to run on different versions)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # the test requirements: Home Assistant's test harness, ruff, mypy and coverage. The integration itself needs no packages.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      python:
+        patterns:
+          - "*"

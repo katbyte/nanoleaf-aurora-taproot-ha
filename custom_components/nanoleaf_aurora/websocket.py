@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
@@ -63,7 +63,7 @@ def _views(hass: HomeAssistant, entry_id: str | None) -> list[dict[str, Any]]:
     return [controller_view(hass, c) for c in _coordinators(hass) if c.data is not None and (entry_id is None or c.config_entry.entry_id == entry_id)]
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe", vol.Optional("entry_id"): str})
+@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/subscribe", probatio.Optional("entry_id"): str})
 @callback
 def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Sends every controller now, and again each time one changes."""
@@ -101,7 +101,7 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     send()
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/library"})
+@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/library"})
 @websocket_api.async_response
 async def ws_library(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The scene library and the backups, for the card's menus and the editor."""
@@ -112,7 +112,7 @@ async def ws_library(hass: HomeAssistant, connection: websocket_api.ActiveConnec
     connection.send_result(msg["id"], {"scenes": scenes, "backups": backups})
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/plugins", vol.Required("entry_id"): str})
+@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/plugins", probatio.Required("entry_id"): str})
 @callback
 def ws_plugins(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The motions a controller has, with the options each takes: what the editor's form is built from."""
@@ -123,7 +123,7 @@ def ws_plugins(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     connection.send_error(msg["id"], "not_found", "no such controller")
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/scene", vol.Required("entry_id"): str, vol.Required("scene"): str})
+@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/scene", probatio.Required("entry_id"): str, probatio.Required("scene"): str})
 @callback
 def ws_scene(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """One of a controller's scenes whole, to edit a copy of."""

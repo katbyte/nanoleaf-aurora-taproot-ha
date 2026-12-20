@@ -1,0 +1,35 @@
+name: lint
+
+on:
+  push:
+    branches: [ 'main' ]
+  pull_request:
+    types: ['opened', 'synchronize']
+    paths:
+      - '**.py'
+      - 'custom_components/**'
+      - 'pyproject.toml'
+      - 'requirements_test.txt'
+      - '.python-version'
+      - 'makefile'
+      - '.github/workflows/pr-lint.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 'pr-lint-${{ github.head_ref || github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ./.python-version
+      # ruff with every rule, less those pyproject.toml says, and mypy in strict mode
+      - run: make lint

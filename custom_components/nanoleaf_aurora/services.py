@@ -10,13 +10,14 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.const import ATTR_DEVICE_ID
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.util.color import color_name_to_rgb
+from homeassistant.util.json import JsonValueType
 
 from .api import AuroraError, Client, Request
 from .backup import BackupError, read as read_backup, take
@@ -41,20 +42,20 @@ ATTR_TRANSITION = "transition"
 ATTR_SAVE_AS = "save_as"
 ATTR_SCENE_DATA = "scene_data"
 
-DEVICES = vol.All(cv.ensure_list, [cv.string])
-FLAGS = {vol.Optional(ATTR_FORCE, default=False): cv.boolean, vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean}
-START = {vol.Optional(ATTR_SELECT, default=False): cv.boolean}
+DEVICES = probatio.All(cv.ensure_list, [cv.string])
+FLAGS = {probatio.Optional(ATTR_FORCE, default=False): cv.boolean, probatio.Optional(ATTR_DRY_RUN, default=False): cv.boolean}
+START = {probatio.Optional(ATTR_SELECT, default=False): cv.boolean}
 
 SCHEMAS = {
-    "backup": vol.Schema({vol.Required(ATTR_DEVICE_ID): DEVICES}),
-    "restore": vol.Schema({vol.Required(ATTR_DEVICE_ID): cv.string, vol.Required(ATTR_BACKUP): cv.string, vol.Optional(ATTR_SCENES): vol.All(cv.ensure_list, [cv.string]), **FLAGS}),
-    "copy_scene": vol.Schema({vol.Required(ATTR_FROM): cv.string, vol.Required(ATTR_SCENE): cv.string, vol.Required(ATTR_TO): DEVICES, vol.Optional(ATTR_AS): cv.string, **FLAGS, **START}),
-    "push_scene": vol.Schema({vol.Required(ATTR_DEVICE_ID): DEVICES, vol.Exclusive(ATTR_SCENE, "what"): cv.string, vol.Exclusive(ATTR_SCENE_DATA, "what"): dict, vol.Optional(ATTR_AS): cv.string, **FLAGS, **START}),
-    "rename_scene": vol.Schema({vol.Required(ATTR_DEVICE_ID): cv.string, vol.Required(ATTR_SCENE): cv.string, vol.Required(ATTR_NEW_NAME): cv.string, vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean}),
-    "delete_scene": vol.Schema({vol.Required(ATTR_DEVICE_ID): cv.string, vol.Required(ATTR_SCENES): vol.All(cv.ensure_list, [cv.string]), vol.Optional(ATTR_FORCE, default=False): cv.boolean, vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean}),
-    "paint": vol.Schema({vol.Required(ATTR_DEVICE_ID): DEVICES, vol.Required(ATTR_PANELS): dict, vol.Optional(ATTR_TRANSITION, default=0): vol.All(vol.Coerce(float), vol.Range(min=0, max=600)), vol.Optional(ATTR_SAVE_AS): cv.string, **FLAGS}),
-    "show_scene": vol.Schema({vol.Required(ATTR_DEVICE_ID): DEVICES, vol.Exclusive(ATTR_SCENE, "what"): cv.string, vol.Exclusive(ATTR_SCENE_DATA, "what"): dict, vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean}),
-    "save_to_library": vol.Schema({vol.Exclusive(ATTR_DEVICE_ID, "where"): cv.string, vol.Optional(ATTR_SCENE): cv.string, vol.Exclusive(ATTR_SCENE_DATA, "where"): dict, vol.Optional(ATTR_AS): cv.string}),
+    "backup": probatio.Schema({probatio.Required(ATTR_DEVICE_ID): DEVICES}),
+    "restore": probatio.Schema({probatio.Required(ATTR_DEVICE_ID): cv.string, probatio.Required(ATTR_BACKUP): cv.string, probatio.Optional(ATTR_SCENES): probatio.All(cv.ensure_list, [cv.string]), **FLAGS}),
+    "copy_scene": probatio.Schema({probatio.Required(ATTR_FROM): cv.string, probatio.Required(ATTR_SCENE): cv.string, probatio.Required(ATTR_TO): DEVICES, probatio.Optional(ATTR_AS): cv.string, **FLAGS, **START}),
+    "push_scene": probatio.Schema({probatio.Required(ATTR_DEVICE_ID): DEVICES, probatio.Exclusive(ATTR_SCENE, "what"): cv.string, probatio.Exclusive(ATTR_SCENE_DATA, "what"): dict, probatio.Optional(ATTR_AS): cv.string, **FLAGS, **START}),
+    "rename_scene": probatio.Schema({probatio.Required(ATTR_DEVICE_ID): cv.string, probatio.Required(ATTR_SCENE): cv.string, probatio.Required(ATTR_NEW_NAME): cv.string, probatio.Optional(ATTR_DRY_RUN, default=False): cv.boolean}),
+    "delete_scene": probatio.Schema({probatio.Required(ATTR_DEVICE_ID): cv.string, probatio.Required(ATTR_SCENES): probatio.All(cv.ensure_list, [cv.string]), probatio.Optional(ATTR_FORCE, default=False): cv.boolean, probatio.Optional(ATTR_DRY_RUN, default=False): cv.boolean}),
+    "paint": probatio.Schema({probatio.Required(ATTR_DEVICE_ID): DEVICES, probatio.Required(ATTR_PANELS): dict, probatio.Optional(ATTR_TRANSITION, default=0): probatio.All(probatio.Coerce(float), probatio.Range(min=0, max=600)), probatio.Optional(ATTR_SAVE_AS): cv.string, **FLAGS}),
+    "show_scene": probatio.Schema({probatio.Required(ATTR_DEVICE_ID): DEVICES, probatio.Exclusive(ATTR_SCENE, "what"): cv.string, probatio.Exclusive(ATTR_SCENE_DATA, "what"): dict, probatio.Optional(ATTR_DRY_RUN, default=False): cv.boolean}),
+    "save_to_library": probatio.Schema({probatio.Exclusive(ATTR_DEVICE_ID, "where"): cv.string, probatio.Optional(ATTR_SCENE): cv.string, probatio.Exclusive(ATTR_SCENE_DATA, "where"): dict, probatio.Optional(ATTR_AS): cv.string}),
 }
 
 
@@ -70,8 +71,9 @@ def coordinator_for(hass: HomeAssistant, device_id: str) -> AuroraCoordinator:
     """The controller behind a device."""
     device = dr.async_get(hass).async_get(device_id)
     entry = hass.config_entries.async_get_entry(device.config_entry_id) if device is not None and device.config_entry_id else None
-    if entry is not None and entry.domain == DOMAIN and isinstance(getattr(entry, "runtime_data", None), AuroraCoordinator):
-        return entry.runtime_data
+    coordinator = getattr(entry, "runtime_data", None) if entry is not None and entry.domain == DOMAIN else None
+    if isinstance(coordinator, AuroraCoordinator):
+        return coordinator
     raise _error("not_a_controller_device", device=device_id)
 
 
@@ -184,7 +186,7 @@ def paint_colours(layout: dict[str, Any], panels: dict[str, Any]) -> list[tuple[
 
 def async_setup_services(hass: HomeAssistant) -> None:
     async def backup(call: ServiceCall) -> ServiceResponse:
-        out = []
+        out: list[JsonValueType] = []
         for device_id in call.data[ATTR_DEVICE_ID]:
             coordinator = coordinator_for(hass, device_id)
             path = coordinator.backup_path()
@@ -223,7 +225,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             raise _failed(err) from err
         if as_name := call.data.get(ATTR_AS):
             scene = scene.with_name(as_name)
-        out = []
+        out: list[JsonValueType] = []
         for device_id in call.data[ATTR_TO]:
             target = coordinator_for(hass, device_id)
             if target is source and not as_name:
@@ -258,7 +260,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         return writer.answer(report)
 
     async def paint(call: ServiceCall) -> ServiceResponse:
-        out = []
+        out: list[JsonValueType] = []
         tenths = round(call.data[ATTR_TRANSITION] * 10)
         for device_id in call.data[ATTR_DEVICE_ID]:
             writer = Writer(hass, coordinator_for(hass, device_id), call.data[ATTR_DRY_RUN])
@@ -281,7 +283,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def show_scene(call: ServiceCall) -> ServiceResponse:
         scene = _scene_given(hass, call)
-        out = []
+        out: list[JsonValueType] = []
         for device_id in call.data[ATTR_DEVICE_ID]:
             writer = Writer(hass, coordinator_for(hass, device_id), call.data[ATTR_DRY_RUN])
             try:

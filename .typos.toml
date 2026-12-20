@@ -1,0 +1,18 @@
+# Configuration for typos (https://github.com/crate-ci/typos), run by `make typos` and .github/workflows/typos.yaml. It checks every file,
+# splitting names so a misspelled function or variable is caught too.
+
+[files]
+ignore-hidden = false # the default skips dotfiles, which would leave .github/ workflows unchecked
+extend-exclude = [
+  ".git/",
+  ".claude/",
+  ".venv/",
+  ".tools/",
+  ".coverage-report/",
+  # what a real controller sent, kept byte for byte
+  "tests/fixtures/",
+]
+
+[default.extend-words]
+# words typos would otherwise "correct" - keep this list short and explain each entry
+hass = "hass" # Home Assistant's own name for itself, all through its code

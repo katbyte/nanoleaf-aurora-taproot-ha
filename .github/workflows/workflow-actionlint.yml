@@ -1,0 +1,33 @@
+name: workflow action lint
+
+# Lints .github/workflows/ with rhysd/actionlint (expression and context errors, shellcheck on run: blocks, action inputs). Its config lives in
+# .github/actionlint.yaml; make downloads the version pinned in the makefile.
+
+on:
+  push:
+    branches: [ 'main' ]
+  pull_request:
+    types: ['opened', 'synchronize']
+    paths:
+      - '.github/workflows/**'
+      - '.github/actionlint*'
+      - 'makefile'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 'workflow-actionlint-${{ github.head_ref || github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  workflow-actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # the problem matcher turns actionlint's file:line:col output into inline PR annotations
+      - name: Register actionlint problem matcher
+        run: echo "::add-matcher::.github/actionlint-matcher.json"
+      - run: make actionlint

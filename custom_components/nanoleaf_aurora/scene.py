@@ -191,7 +191,7 @@ def _meaning(value: Any) -> Any:
 def same_json(a: str, b: str) -> bool:
     """Whether two pieces of JSON text say the same thing."""
     try:
-        return _meaning(json.loads(a)) == _meaning(json.loads(b))
+        return bool(_meaning(json.loads(a)) == _meaning(json.loads(b)))
     except ValueError:
         return a == b
 

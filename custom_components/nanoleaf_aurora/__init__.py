@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
+import hashlib
 from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import CONF_HOST, CONF_TOKEN, Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv, device_registry as dr, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -32,13 +32,20 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_services(hass)
     async_setup_websocket(hass)
 
-    manifest = await hass.async_add_executor_job(lambda: json.loads((Path(__file__).parent / "manifest.json").read_text()))
-    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(FRONTEND / CARD_FILE), cache_headers=False)])
-    # every dashboard loads it, so the card is there to pick without adding it as a resource; the version makes browsers fetch a new one
+    card = FRONTEND / CARD_FILE
+    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(card), cache_headers=False)])
+
+    # every dashboard loads it, so the card is there to pick without adding it as a resource. Its address carries a fingerprint of the card, so
+    # a browser fetches it again whenever it changes, not only when the version does.
     if "frontend" in hass.config.components:
-        add_extra_js_url(hass, f"{CARD_URL}?v={manifest['version']}")
+        add_extra_js_url(hass, f"{CARD_URL}?v={await hass.async_add_executor_job(card_stamp)}")
 
     return True
+
+
+def card_stamp() -> str:
+    """A short fingerprint of the card, which changes whenever the card does."""
+    return hashlib.sha256((FRONTEND / CARD_FILE).read_bytes()).hexdigest()[:12]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AuroraConfigEntry) -> bool:
@@ -65,7 +72,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: AuroraConfigEntry) -> b
     return unloaded
 
 
-def _follow_firmware(hass: HomeAssistant, coordinator: AuroraCoordinator):
+def _follow_firmware(hass: HomeAssistant, coordinator: AuroraCoordinator) -> CALLBACK_TYPE:
     """Keeps the device's firmware version as the controller says, after an upgrade."""
 
     @callback

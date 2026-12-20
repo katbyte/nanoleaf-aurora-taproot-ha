@@ -8,7 +8,7 @@ import logging
 import time
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_TOKEN
@@ -59,7 +59,7 @@ class AuroraConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_pair()
             errors["base"] = error
 
-        schema = vol.Schema({vol.Required(CONF_HOST, default=self._host): str, vol.Optional(CONF_NAME, default=self._name): str})
+        schema = probatio.Schema({probatio.Required(CONF_HOST, default=self._host): str, probatio.Optional(CONF_NAME, default=self._name): str})
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors, last_step=False)
 
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
@@ -86,7 +86,7 @@ class AuroraConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._name = user_input.get(CONF_NAME, "").strip()
             return await self.async_step_pair()
-        schema = vol.Schema({vol.Optional(CONF_NAME, default=""): str})
+        schema = probatio.Schema({probatio.Optional(CONF_NAME, default=""): str})
         return self.async_show_form(step_id="discovery_confirm", data_schema=schema, description_placeholders={"name": self._device_name}, last_step=False)
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -116,7 +116,7 @@ class AuroraConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_mismatch(reason="wrong_controller")
                 return self.async_update_reload_and_abort(entry, data_updates={CONF_HOST: self._host})
 
-        schema = vol.Schema({vol.Required(CONF_HOST, default=self._host or entry.data[CONF_HOST]): str})
+        schema = probatio.Schema({probatio.Required(CONF_HOST, default=self._host or entry.data[CONF_HOST]): str})
         return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
 
     async def _pair(self) -> str:

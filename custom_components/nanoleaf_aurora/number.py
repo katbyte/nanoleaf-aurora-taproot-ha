@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import DEGREE, EntityCategory
 from homeassistant.core import HomeAssistant
@@ -31,8 +33,9 @@ class Orientation(AuroraEntity, NumberEntity):
         super().__init__(coordinator, "orientation")
 
     @property
-    def _range(self) -> dict:
-        return self.coordinator.data.section("panelLayout", "globalOrientation")
+    def _range(self) -> dict[str, Any]:
+        value = self.coordinator.data.section("panelLayout", "globalOrientation")
+        return value if isinstance(value, dict) else {}
 
     @property
     def native_min_value(self) -> float:
