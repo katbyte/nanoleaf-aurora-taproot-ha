@@ -10,11 +10,13 @@ from unittest.mock import patch
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.nanoleaf_aurora import FRONTEND
-from custom_components.nanoleaf_aurora.const import CARD_FILE, CARD_URL
+from custom_components.nanoleaf_aurora.const import CARD_FILE, CARD_URL, PAGE_ELEMENT, PAGE_PATH
+from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_EFFECT, ATTR_EFFECT_LIST, ATTR_HS_COLOR, ATTR_TRANSITION
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .conftest import entry_for
@@ -152,6 +154,25 @@ async def test_the_card_address_changes_with_the_card(hass: HomeAssistant, fake:
 
     stamp = hashlib.sha256((FRONTEND / CARD_FILE).read_bytes()).hexdigest()[:12]
     added.assert_called_once_with(hass, f"{CARD_URL}?v={stamp}")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_page_of_its_own_and_a_link_to_it(hass: HomeAssistant, fake: FakeController) -> None:
+    hass.config.components.add("frontend")
+    with patch("custom_components.nanoleaf_aurora.add_extra_js_url"):
+        entry = entry_for(fake)
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    # the page is drawn by the card's own script
+    page = hass.data[DATA_PANELS][PAGE_PATH].config["_panel_custom"]
+    assert page["name"] == PAGE_ELEMENT
+    assert page["module_url"].startswith(f"{CARD_URL}?v=")
+
+    # and the device page's Visit link opens it at this controller
+    device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
+    assert device.configuration_url == f"homeassistant://{PAGE_PATH}/{entry.entry_id}"
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 

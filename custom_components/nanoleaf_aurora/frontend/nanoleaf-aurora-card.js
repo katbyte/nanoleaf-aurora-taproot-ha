@@ -2180,8 +2180,115 @@ class NanoleafAuroraRowEditor extends HTMLElement {
   }
 }
 
+// ---- the page ------------------------------------------------------------------------------------------------------------------------
+
+// A page of its own with every controller's card, so the panels and the scene editor are there with no dashboard to set up. The Visit link
+// on a controller's device page opens it at that controller.
+const PAGE_TAG = 'nanoleaf-aurora-panel';
+const PAGE_STYLE = `
+:host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color); }
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; box-sizing: border-box; height: var(--header-height, 56px); padding: 0 12px; background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff); border-bottom: var(--app-header-border-bottom, none); }
+header button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 22px; background: none; color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+header button[hidden] { display: none; }
+header h1 { margin: 0 8px; font-size: 20px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 480px)); justify-content: center; align-items: start; gap: 16px; padding: 16px; }
+main > * { scroll-margin-top: calc(var(--header-height, 56px) + 16px); }
+p { grid-column: 1 / -1; margin: 32px 0; text-align: center; color: var(--secondary-text-color); }
+`;
+
+class NanoleafAuroraPage extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._cards = new Map();
+    this._narrow = false;
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    for (const card of this._cards.values()) card.hass = hass;
+    this._subscribe();
+    this._showMenu();
+  }
+
+  set narrow(narrow) {
+    this._narrow = !!narrow;
+    this._showMenu();
+  }
+
+  set route(route) {
+    this._route = route;
+  }
+
+  // the panel's settings from Home Assistant: nothing in them is used
+  set panel(_panel) {}
+
+  connectedCallback() {
+    if (!this._main) this._build();
+    this._subscribe();
+  }
+
+  disconnectedCallback() {
+    if (this._unsubscribe) { this._unsubscribe.then((stop) => stop()).catch(() => {}); this._unsubscribe = null; }
+  }
+
+  _build() {
+    this._menu = h('button', { type: 'button', 'aria-label': 'Open the sidebar', onclick: () => this.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true })) }, icon('M4 6 H20 M4 12 H20 M4 18 H20', 24));
+    this._main = h('main', {});
+    this.shadowRoot.append(h('style', { text: PAGE_STYLE }), h('header', {}, this._menu, h('h1', { text: 'Nanoleaf Aurora' })), this._main);
+    this._showMenu();
+  }
+
+  // as Home Assistant's own pages: the button is only there when the sidebar is not
+  _showMenu() {
+    if (this._menu) this._menu.hidden = !(this._narrow || this._hass?.dockedSidebar === 'always_hidden');
+  }
+
+  _subscribe() {
+    if (!this._hass || !this.isConnected || this._unsubscribe) return;
+    this._unsubscribe = this._hass.connection.subscribeMessage((msg) => this._receive(msg.controllers || []), { type: `${DOMAIN}/subscribe` });
+    this._unsubscribe.catch((err) => this._say(`The page cannot reach the integration: ${err?.message ? err.message : err}`));
+  }
+
+  _say(text) {
+    this._cards.clear();
+    this._main.replaceChildren(h('p', { text }));
+  }
+
+  _receive(controllers) {
+    const lights = controllers.filter((c) => c.entities?.light);
+    if (!lights.length) {
+      this._say('No controller is set up. Add one under Settings, Devices & services.');
+      return;
+    }
+
+    // a card is kept while its controller is there, so a scene being edited is not lost when another controller changes
+    const same = lights.length === this._cards.size && lights.every((c) => this._cards.has(c.entry_id));
+    if (same) return;
+
+    const cards = new Map();
+    for (const c of lights) {
+      let card = this._cards.get(c.entry_id);
+      if (!card) {
+        card = document.createElement(CARD);
+        card.setConfig({ entity: c.entities.light, rows: 8 });
+        card.hass = this._hass;
+      }
+      cards.set(c.entry_id, card);
+    }
+    const first = !this._cards.size;
+    this._cards = cards;
+    this._main.replaceChildren(...cards.values());
+
+    // the Visit link names its controller after the page's own address
+    const wanted = first && cards.get((this._route?.path || '').replace(/^\//, ''));
+    if (wanted) requestAnimationFrame(() => wanted.scrollIntoView({ block: 'start' }));
+  }
+}
+
 if (!customElements.get(CARD)) {
   customElements.define(CARD, NanoleafAuroraCard);
+  customElements.define(PAGE_TAG, NanoleafAuroraPage);
   customElements.define(`${CARD}-editor`, NanoleafAuroraCardEditor);
   customElements.define(ROW_TAG, NanoleafAuroraRow);
   customElements.define(`${ROW_TAG}-editor`, NanoleafAuroraRowEditor);

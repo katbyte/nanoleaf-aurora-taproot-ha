@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.frontend import add_extra_js_url, async_register_built_in_panel
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import CONF_HOST, CONF_TOKEN, Platform
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -15,7 +15,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
 from .api import Client
-from .const import CARD_FILE, CARD_URL, CONF_DEVICE_NAME, DOMAIN, SIGNAL_CONTROLLERS
+from .const import CARD_FILE, CARD_URL, CONF_DEVICE_NAME, DOMAIN, PAGE_ELEMENT, PAGE_PATH, PAGE_TITLE, SIGNAL_CONTROLLERS
 from .coordinator import AuroraConfigEntry, AuroraCoordinator
 from .services import async_setup_services
 from .websocket import async_setup_websocket
@@ -38,7 +38,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # every dashboard loads it, so the card is there to pick without adding it as a resource. Its address carries a fingerprint of the card, so
     # a browser fetches it again whenever it changes, not only when the version does.
     if "frontend" in hass.config.components:
-        add_extra_js_url(hass, f"{CARD_URL}?v={await hass.async_add_executor_job(card_stamp)}")
+        script = f"{CARD_URL}?v={await hass.async_add_executor_job(card_stamp)}"
+        add_extra_js_url(hass, script)
+
+        # a page of its own with every controller's card, so the panels and the scene editor are there with no dashboard to set up
+        async_register_built_in_panel(hass, component_name="custom", sidebar_title=PAGE_TITLE, sidebar_icon="mdi:triangle-outline", frontend_url_path=PAGE_PATH, config={"_panel_custom": {"name": PAGE_ELEMENT, "embed_iframe": False, "trust_external": False, "module_url": script}})
 
     return True
 

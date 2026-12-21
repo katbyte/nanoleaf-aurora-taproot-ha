@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, PAGE_PATH
 from .coordinator import AuroraCoordinator
 
 
@@ -26,4 +26,6 @@ class AuroraEntity(CoordinatorEntity[AuroraCoordinator]):
             serial_number=serial,
             sw_version=info.get("firmwareVersion"),
             hw_version=info.get("hardwareVersion"),
+            # the Visit link on the device page: the page with this controller's panels, scenes and editor
+            configuration_url=f"homeassistant://{PAGE_PATH}/{coordinator.config_entry.entry_id}",
         )

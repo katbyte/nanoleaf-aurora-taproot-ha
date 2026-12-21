@@ -36,6 +36,11 @@ RESERVED_EFFECTS: Final = (EFFECT_STATIC, EFFECT_DYNAMIC, EFFECT_SOLID)
 CARD_URL: Final = "/nanoleaf_aurora/nanoleaf-aurora-card.js"
 CARD_FILE: Final = "nanoleaf-aurora-card.js"
 
+# the page with every controller's card: its address, the element in the card's script that draws it, and its name in the sidebar
+PAGE_PATH: Final = "nanoleaf-aurora"
+PAGE_ELEMENT: Final = "nanoleaf-aurora-panel"
+PAGE_TITLE: Final = "Nanoleaf Aurora"
+
 SIGNAL_EVENT: Final = "nanoleaf_aurora_event_{}"
 # a controller was set up or taken down, so what the card follows has changed
 SIGNAL_CONTROLLERS: Final = "nanoleaf_aurora_controllers"

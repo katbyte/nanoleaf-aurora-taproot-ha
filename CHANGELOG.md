@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A Nanoleaf Aurora page in the sidebar.** Every controller's panels, scenes and editor, with a Visit link from the controller's page.
 - **Pick a scene on the controller's page.** A Scene list sits under Controls, beside the light.
 
 ## v0.1.0 (2026-12-20)

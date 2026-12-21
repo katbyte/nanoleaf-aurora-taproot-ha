@@ -29,9 +29,14 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22). It is its own 
 
 **The controller's page**: the light, the scene to play, the changes event, firmware, backups and the settings Nanoleaf's app has.
 
+<img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/page.png" width="700" alt="The Nanoleaf Aurora page: each controller's card side by side, with its panels and scenes">
+
+**A page of its own**, in the sidebar: every controller's panels, scenes and editor, with no dashboard to set up. **Visit** on a controller's page opens it.
+
 ## What it adds
 
 - **The panels as a light**, with their scenes as effects, and a button to flash them.
+- **A page of its own** in the sidebar, with every controller's card, and a Visit link to it from the controller's page.
 - **A scene list** on the controller's page, to start a scene without a card.
 - **Settings Nanoleaf's app has**: orientation, the controller's buttons, the fade between scenes, and coming back on after a power cut.
 - **Firmware updates.** Every scene is backed up before the controller installs one.
@@ -63,7 +68,7 @@ Set a controller up in only one of this and Home Assistant's Nanoleaf integratio
 
 ## The card
 
-Add **Nanoleaf Aurora** from the card picker, or:
+The **Nanoleaf Aurora** page in the sidebar has a card for every controller. To put one on a dashboard, add **Nanoleaf Aurora** from the card picker, or:
 
 ```yaml
 type: custom:nanoleaf-aurora-card
