@@ -2286,7 +2286,61 @@ class NanoleafAuroraPage extends HTMLElement {
   }
 }
 
+// ---- the controller's device page -----------------------------------------------------------------------------------------------------
+
+// Home Assistant's page for a device has no place for an integration's card, so the card puts itself there for a controller of ours: at the
+// top of the page's last column. It reaches into a page that is not ours, so anything it does not expect leaves the page as it was.
+const DEVICE_PAGE = 'ha-config-device-page';
+
+function placeOnDevicePage(page) {
+  const hass = page.hass;
+  const light = hass && page.deviceId && Object.values(hass.entities || {}).find((e) => e.device_id === page.deviceId && e.platform === DOMAIN && e.entity_id.startsWith('light.'));
+  let card = page._nanoleafAuroraCard;
+
+  if (!light) {
+    if (card) card.remove();
+    page._nanoleafAuroraCard = null;
+    return;
+  }
+
+  // the page is kept and shown again for another device
+  if (card && card._config.entity !== light.entity_id) {
+    card.remove();
+    card = null;
+  }
+
+  if (!card) {
+    card = document.createElement(CARD);
+    card.setConfig({ entity: light.entity_id, rows: 4 });
+    card.style.display = 'block';
+    page._nanoleafAuroraCard = card;
+  }
+  card.hass = hass;
+
+  // the columns are drawn again when the window changes width, which takes the card with them
+  const columns = page.shadowRoot.querySelectorAll('.container > .column');
+  const column = columns[columns.length - 1];
+  if (column && card.parentNode !== column) column.prepend(card);
+}
+
+function followDevicePage() {
+  const proto = customElements.get(DEVICE_PAGE).prototype;
+  if (proto._nanoleafAurora) return;
+  proto._nanoleafAurora = true;
+
+  const updated = proto.updated;
+  proto.updated = function (changed) {
+    if (updated) updated.call(this, changed);
+    try {
+      placeOnDevicePage(this);
+    } catch {
+      // not the page this was written for: it is left as Home Assistant drew it
+    }
+  };
+}
+
 if (!customElements.get(CARD)) {
+  customElements.whenDefined(DEVICE_PAGE).then(followDevicePage);
   customElements.define(CARD, NanoleafAuroraCard);
   customElements.define(PAGE_TAG, NanoleafAuroraPage);
   customElements.define(`${CARD}-editor`, NanoleafAuroraCardEditor);

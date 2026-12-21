@@ -25,9 +25,9 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22). It is its own 
 
 **The scene editor**: pick the motion, colours and options, and watch the scene on your own panels' layout before saving.
 
-<img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/device.png" width="700" alt="The controller's device page: the light, the scene to play, the changes event, and its settings">
+<img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/device.png" width="700" alt="The controller's device page: its card with the panels and scenes, the light, the scene to play, the changes event, and its settings">
 
-**The controller's page**: the light, the scene to play, the changes event, firmware, backups and the settings Nanoleaf's app has.
+**The controller's page**: its card, with the panels, scenes and editor, beside the light, the scene to play, the changes event, firmware, backups and the settings Nanoleaf's app has.
 
 <img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/page.png" width="700" alt="The Nanoleaf Aurora page: each controller's card side by side, with its panels and scenes">
 
@@ -37,7 +37,7 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22). It is its own 
 
 - **The panels as a light**, with their scenes as effects, and a button to flash them.
 - **A page of its own** in the sidebar, with every controller's card, and a Visit link to it from the controller's page.
-- **A scene list** on the controller's page, to start a scene without a card.
+- **The card on the controller's page**, and a scene list under its controls, so nothing has to be added to a dashboard.
 - **Settings Nanoleaf's app has**: orientation, the controller's buttons, the fade between scenes, and coming back on after a power cut.
 - **Firmware updates.** Every scene is backed up before the controller installs one.
 - **Scene actions**: back up, restore, copy between controllers, push from the library, rename, delete, show, and keep in the library.
@@ -77,6 +77,8 @@ rows: 6
 ```
 
 The card is served by the integration, so there is no resource to add.
+
+The card on a controller's page depends on how Home Assistant draws that page. If a release changes it, the card is not shown there, and **Visit** still opens the Nanoleaf Aurora page.
 
 ## The row
 
