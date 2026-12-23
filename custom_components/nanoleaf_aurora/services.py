@@ -74,6 +74,12 @@ def coordinator_for(hass: HomeAssistant, device_id: str) -> AuroraCoordinator:
     coordinator = getattr(entry, "runtime_data", None) if entry is not None and entry.domain == DOMAIN else None
     if isinstance(coordinator, AuroraCoordinator):
         return coordinator
+
+    # a controller the Nanoleaf integration also has is on that integration's device
+    for ours in hass.config_entries.async_loaded_entries(DOMAIN):
+        coordinator = getattr(ours, "runtime_data", None)
+        if device is not None and isinstance(coordinator, AuroraCoordinator) and coordinator.core_device is not None and coordinator.core_device.id == device.id:
+            return coordinator
     raise _error("not_a_controller_device", device=device_id)
 
 

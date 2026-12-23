@@ -15,6 +15,8 @@
 }
 
 const DOMAIN = 'nanoleaf_aurora';
+// Home Assistant's own Nanoleaf integration: a controller it also has keeps its light, and the card works with that one too
+const CORE = 'nanoleaf';
 const CARD = 'nanoleaf-aurora-card';
 
 // The six motions every Light Panels controller has, by the ids the documentation gives them. What each does to a palette is drawn in sampler().
@@ -550,8 +552,7 @@ class NanoleafAuroraCard extends HTMLElement {
   }
 
   static getStubConfig(hass) {
-    const entity = Object.keys(hass.entities || {}).find((id) => id.startsWith('light.') && hass.entities[id].platform === DOMAIN);
-    return { entity: entity || '' };
+    return { entity: auroraLights(hass)[0] || '' };
   }
 
   setConfig(config) {
@@ -610,7 +611,7 @@ class NanoleafAuroraCard extends HTMLElement {
   _receive(controllers) {
     this._received = true;
     this._controllers = controllers;
-    this._ctl = controllers.find((c) => c.entities && c.entities.light === this._config.entity) || null;
+    this._ctl = controllerOf(controllers, this._config.entity);
     if (this._root) this._update();
     if (this._editor) this._editor.refresh();
   }
@@ -917,7 +918,7 @@ class NanoleafAuroraCard extends HTMLElement {
   // ---- doing things --------------------------------------------------------------------------------------------------------------
 
   _entity(key) {
-    return this._ctl?.entities ? this._ctl.entities[key] : key === 'light' ? this._config.entity : undefined;
+    return key === 'light' ? this._config.entity : this._ctl?.entities?.[key];
   }
 
   _moreInfo(key) {
@@ -1809,7 +1810,6 @@ function edited(before, value, defaults) {
 }
 
 const SCHEMA = [
-  { name: 'entity', required: true, selector: { entity: { domain: 'light', integration: DOMAIN } } },
   { name: 'name', selector: { text: {} } },
   { type: 'grid', name: '', schema: [
     { name: 'rows', selector: { number: { min: 2, max: 40, mode: 'box' } } },
@@ -1842,7 +1842,11 @@ class NanoleafAuroraCardEditor extends HTMLElement {
     }
     this._form.hass = this._hass;
     this._form.data = { ...CARD_DEFAULTS, ...this._config };
-    this._form.schema = SCHEMA;
+    const light = lightField(this._hass);
+    if (this._lightField !== light) {
+      this._lightField = light;
+      this._form.schema = [light, ...SCHEMA];
+    }
   }
 }
 
@@ -1859,6 +1863,31 @@ const MIDDLE = { id: 0, u: 0.5, v: 0.5, r: 0 };
 
 // one subscription for every row on the page, however many there are
 const feed = { listeners: new Set(), controllers: [], received: false, unsubscribe: null };
+
+// The controller a light is. Beside Home Assistant's own Nanoleaf integration that is its light too, so a card or row given either one works.
+function controllerOf(controllers, entity) {
+  return controllers.find((c) => (c.lights || [c.entities?.light]).includes(entity)) || null;
+}
+
+// The lights a card or row can be given: this integration's, then the Nanoleaf integration's own on a device this one adds to. One switched
+// off has no state and is left out.
+function auroraLights(hass, deviceId) {
+  const lights = Object.values(hass?.entities || {}).filter((e) => (!deviceId || e.device_id === deviceId) && (e.platform === DOMAIN || e.platform === CORE));
+  const ours = new Set(lights.filter((e) => e.platform === DOMAIN).map((e) => e.device_id));
+  const on = lights.filter((e) => e.entity_id.startsWith('light.') && hass.states[e.entity_id] && ours.has(e.device_id));
+  return [...on.filter((e) => e.platform === DOMAIN), ...on.filter((e) => e.platform === CORE)].map((e) => e.entity_id);
+}
+
+// the light picker of a card's or row's form, made again only when the lights to pick from change, so the form is not redrawn under a hand
+function lightField(hass) {
+  const lights = auroraLights(hass);
+  const key = lights.join(' ');
+  if (lightField.key !== key) {
+    lightField.key = key;
+    lightField.field = { name: 'entity', required: true, selector: { entity: { include_entities: lights } } };
+  }
+  return lightField.field;
+}
 
 function follow(hass, listener) {
   feed.listeners.add(listener);
@@ -1962,7 +1991,7 @@ class NanoleafAuroraRow extends HTMLElement {
   }
 
   _receive(controllers) {
-    this._ctl = controllers.find((c) => c.entities && c.entities.light === this._config.entity) || null;
+    this._ctl = controllerOf(controllers, this._config.entity);
     this._update();
   }
 
@@ -2131,12 +2160,12 @@ const UNDER = [
 ];
 
 // what the form asks depends on the look: the panels show no icon, and a plain icon does not move
-function rowSchema(look) {
+function rowSchema(look, light) {
   const named = [{ name: 'name', selector: { text: {} } }];
   if (look !== 'panels') named.push({ name: 'icon', selector: { icon: {} }, context: { icon_entity: 'entity' } });
 
   return [
-    { name: 'entity', required: true, selector: { entity: { domain: 'light', integration: DOMAIN } } },
+    light,
     { name: 'picture', selector: { select: { mode: 'dropdown', options: LOOKS } } },
     { type: 'grid', name: '', schema: named },
     { name: 'secondary_info', selector: { select: { mode: 'dropdown', options: UNDER } } },
@@ -2176,7 +2205,12 @@ class NanoleafAuroraRowEditor extends HTMLElement {
     const look = PICTURES[String(this._config.picture ?? 'panels')] || 'panels';
     this._form.hass = this._hass;
     this._form.data = { ...ROW_DEFAULTS, ...this._config, picture: look };
-    this._form.schema = rowSchema(look);
+    const light = lightField(this._hass);
+    if (this._look !== look || this._lightField !== light) {
+      this._look = look;
+      this._lightField = light;
+      this._form.schema = rowSchema(look, light);
+    }
   }
 }
 
@@ -2263,13 +2297,13 @@ class NanoleafAuroraPage extends HTMLElement {
     }
 
     // a card is kept while its controller is there, so a scene being edited is not lost when another controller changes
-    const same = lights.length === this._cards.size && lights.every((c) => this._cards.has(c.entry_id));
+    const same = lights.length === this._cards.size && lights.every((c) => this._cards.get(c.entry_id)?._config.entity === c.entities.light);
     if (same) return;
 
     const cards = new Map();
     for (const c of lights) {
       let card = this._cards.get(c.entry_id);
-      if (!card) {
+      if (card?._config.entity !== c.entities.light) {
         card = document.createElement(CARD);
         card.setConfig({ entity: c.entities.light, rows: 8 });
         card.hass = this._hass;
@@ -2294,7 +2328,7 @@ const DEVICE_PAGE = 'ha-config-device-page';
 
 function placeOnDevicePage(page) {
   const hass = page.hass;
-  const light = hass && page.deviceId && Object.values(hass.entities || {}).find((e) => e.device_id === page.deviceId && e.platform === DOMAIN && e.entity_id.startsWith('light.'));
+  const light = hass && page.deviceId && auroraLights(hass, page.deviceId)[0];
   let card = page._nanoleafAuroraCard;
 
   if (!light) {
@@ -2304,14 +2338,14 @@ function placeOnDevicePage(page) {
   }
 
   // the page is kept and shown again for another device
-  if (card && card._config.entity !== light.entity_id) {
+  if (card && card._config.entity !== light) {
     card.remove();
     card = null;
   }
 
   if (!card) {
     card = document.createElement(CARD);
-    card.setConfig({ entity: light.entity_id, rows: 4 });
+    card.setConfig({ entity: light, rows: 4 });
     card.style.display = 'block';
     page._nanoleafAuroraCard = card;
   }

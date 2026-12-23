@@ -31,7 +31,7 @@ def test_every_error_has_text() -> None:
     for source in HERE.glob("*.py"):
         used |= set(re.findall(r'translation_key="([a-z_]+)"', source.read_text()))
         used |= set(re.findall(r'_error\("([a-z_]+)"', source.read_text()))
-    known = set(STRINGS["exceptions"]) | set(STRINGS["issues"]) | {"panels", "backup", "orientation", "buttons", "fade", "recovery", "rhythm_source", "changes"}
+    known = set(STRINGS["exceptions"]) | {"panels", "backup", "orientation", "buttons", "fade", "recovery", "rhythm_source", "changes"}
     assert used <= known, used - known
 
 

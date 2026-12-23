@@ -4,7 +4,8 @@ backup:
       required: true
       selector:
         device:
-          integration: nanoleaf_aurora
+          entity:
+            - integration: nanoleaf_aurora
           multiple: true
 
 restore:
@@ -13,7 +14,8 @@ restore:
       required: true
       selector:
         device:
-          integration: nanoleaf_aurora
+          entity:
+            - integration: nanoleaf_aurora
     backup:
       required: true
       example: main_top_leaf/20261220-101500
@@ -38,7 +40,8 @@ copy_scene:
       required: true
       selector:
         device:
-          integration: nanoleaf_aurora
+          entity:
+            - integration: nanoleaf_aurora
     scene:
       required: true
       example: kt Northern Lights
@@ -48,7 +51,8 @@ copy_scene:
       required: true
       selector:
         device:
-          integration: nanoleaf_aurora
+          entity:
+            - integration: nanoleaf_aurora
           multiple: true
     as_name:
       selector:
@@ -66,7 +70,8 @@ push_scene:
       required: true
       selector:
         device:
-          integration: nanoleaf_aurora
+          entity:
+            - integration: nanoleaf_aurora
           multiple: true
     scene:
       example: kt Northern Lights
@@ -88,7 +93,8 @@ rename_scene:
       required: true
       selector:
         device:
-          integration: nanoleaf_aurora
+          entity:
+            - integration: nanoleaf_aurora
     scene:
       required: true
       selector:
@@ -105,7 +111,8 @@ delete_scene:
       required: true
       selector:
         device:
-          integration: nanoleaf_aurora
+          entity:
+            - integration: nanoleaf_aurora
     scenes:
       required: true
       selector:
@@ -120,7 +127,8 @@ paint:
       required: true
       selector:
         device:
-          integration: nanoleaf_aurora
+          entity:
+            - integration: nanoleaf_aurora
           multiple: true
     panels:
       required: true
@@ -148,7 +156,8 @@ show_scene:
       required: true
       selector:
         device:
-          integration: nanoleaf_aurora
+          entity:
+            - integration: nanoleaf_aurora
           multiple: true
     scene:
       selector:
@@ -163,7 +172,8 @@ save_to_library:
     device_id:
       selector:
         device:
-          integration: nanoleaf_aurora
+          entity:
+            - integration: nanoleaf_aurora
     scene:
       selector:
         text:

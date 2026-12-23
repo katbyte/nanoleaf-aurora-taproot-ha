@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import hashlib
 from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url, async_register_built_in_panel
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import CONF_HOST, CONF_TOKEN, Platform
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv, device_registry as dr, issue_registry as ir
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
 from .api import Client
-from .const import CARD_FILE, CARD_URL, CONF_DEVICE_NAME, DOMAIN, PAGE_ELEMENT, PAGE_PATH, PAGE_TITLE, SIGNAL_CONTROLLERS
-from .coordinator import AuroraConfigEntry, AuroraCoordinator
+from .const import CARD_FILE, CARD_URL, DOMAIN, PAGE_ELEMENT, PAGE_PATH, PAGE_TITLE, SIGNAL_CONTROLLERS
+from .coordinator import AuroraConfigEntry, AuroraCoordinator, core_device
 from .services import async_setup_services
 from .websocket import async_setup_websocket
 
@@ -58,18 +59,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: AuroraConfigEntry) -> bo
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
 
+    # a controller the Nanoleaf integration also has keeps that integration's device and light, and this one adds to them
+    coordinator.core_device = core_device(hass, coordinator.serial)
+    _back_on(hass, coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _leave_own_device(hass, coordinator)
+    entry.async_on_unload(hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, _follow_core(hass, coordinator)))
+
     coordinator.start_listening()
     entry.async_on_unload(coordinator.async_add_listener(_follow_firmware(hass, coordinator)))
     entry.async_on_unload(entry.add_update_listener(_options_changed))
-    _warn_of_core(hass, entry)
+    # earlier versions warned that both integrations had the controller
+    ir.async_delete_issue(hass, DOMAIN, f"core_nanoleaf_{entry.entry_id}")
     async_dispatcher_send(hass, SIGNAL_CONTROLLERS)
 
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: AuroraConfigEntry) -> bool:
-    ir.async_delete_issue(hass, DOMAIN, f"core_nanoleaf_{entry.entry_id}")
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         # the card follows the controllers that are loaded: tell it after this one has gone from that list
@@ -97,10 +104,52 @@ async def _options_changed(hass: HomeAssistant, entry: AuroraConfigEntry) -> Non
 
 
 @callback
-def _warn_of_core(hass: HomeAssistant, entry: AuroraConfigEntry) -> None:
-    """Says so when Home Assistant's own Nanoleaf integration also has this controller: both would drive it, and fight."""
-    for other in hass.config_entries.async_entries("nanoleaf"):
-        same = other.data.get(CONF_HOST) == entry.data[CONF_HOST] or (other.unique_id and other.unique_id == entry.data.get(CONF_DEVICE_NAME))
-        if same:
-            ir.async_create_issue(hass, DOMAIN, f"core_nanoleaf_{entry.entry_id}", is_fixable=False, severity=ir.IssueSeverity.WARNING, translation_key="core_nanoleaf", translation_placeholders={"ours": entry.title, "theirs": other.title})
+def _back_on(hass: HomeAssistant, coordinator: AuroraCoordinator) -> None:
+    """Switches back on what was off only because of the Nanoleaf integration, once a controller is no longer beside it."""
+    if coordinator.core_device is not None:
+        return
+
+    own = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, coordinator.serial), coordinator.config_entry.entry_id)
+    entities = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(entities, coordinator.config_entry.entry_id):
+        # the light and flash button, off from the start beside the Nanoleaf integration's own: alone, they are the only ones
+        if entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+            entities.async_update_entity(entity.entity_id, disabled_by=None)
+
+        # switched off with the Nanoleaf integration's device. One switched off with this controller's own device stays off: that was asked for
+        elif entity.disabled_by is er.RegistryEntryDisabler.DEVICE and (own is None or entity.device_id != own.id):
+            entities.async_update_entity(entity.entity_id, device_id=None, disabled_by=None)
+
+
+@callback
+def _leave_own_device(hass: HomeAssistant, coordinator: AuroraCoordinator) -> None:
+    """Takes away the device a controller had of its own, once its entities are on the Nanoleaf integration's."""
+    shared = coordinator.core_device
+    devices = dr.async_get(hass)
+    own = devices.async_get_device_by_identifier((DOMAIN, coordinator.serial), coordinator.config_entry.entry_id)
+    if shared is None or own is None:
+        return
+
+    # an entity left on the device would be deleted with it
+    entities = er.async_get(hass)
+    for entity in er.async_entries_for_device(entities, own.id, include_disabled_entities=True):
+        entities.async_update_entity(entity.entity_id, device_id=shared.id)
+    devices.async_remove_device(own.id)
+
+
+def _follow_core(hass: HomeAssistant, coordinator: AuroraCoordinator) -> Callable[[Event[dr.EventDeviceRegistryUpdatedData]], None]:
+    """Sets a controller up again when the Nanoleaf integration takes it on or lets it go, so its entities move to the right device."""
+    moving = False
+
+    @callback
+    def changed(event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
+        nonlocal moving
+        was = coordinator.core_device
+        now = core_device(hass, coordinator.serial)
+        if moving or (was.id if was else None) == (now.id if now else None):
             return
+
+        moving = True
+        hass.config_entries.async_schedule_reload(coordinator.config_entry.entry_id)
+
+    return changed

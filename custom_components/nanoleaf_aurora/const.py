@@ -3,6 +3,8 @@
 from typing import Final
 
 DOMAIN: Final = "nanoleaf_aurora"
+# Home Assistant's own Nanoleaf integration: a controller it also has keeps its light and its device, and this one adds to them
+CORE_DOMAIN: Final = "nanoleaf"
 
 # the one model this is for: the original Aurora Light Panels
 MODEL: Final = "NL22"

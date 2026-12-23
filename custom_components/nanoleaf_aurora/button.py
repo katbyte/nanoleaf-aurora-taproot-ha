@@ -25,6 +25,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AuroraConfigEntry, async
 class IdentifyButton(AuroraEntity, ButtonEntity):
     _attr_device_class = ButtonDeviceClass.IDENTIFY
     _attr_entity_category = EntityCategory.CONFIG
+    _doubles_core = True
 
     def __init__(self, coordinator: AuroraCoordinator) -> None:
         super().__init__(coordinator, "identify")

@@ -35,6 +35,7 @@ def to_controller(brightness: float) -> int:
 class AuroraLight(AuroraEntity, LightEntity, RestoreEntity):
     _attr_name = None
     _attr_translation_key = "panels"
+    _doubles_core = True
     # a triangle of panels, from the card's script; icons.json takes only Material Design Icons. An icon set in the entity's settings wins
     _attr_icon = "nanoleaf-aurora:panels"
     _attr_supported_color_modes = {ColorMode.HS, ColorMode.COLOR_TEMP}

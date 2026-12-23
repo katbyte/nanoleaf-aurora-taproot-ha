@@ -11,7 +11,7 @@
 
 This integration does not need the taproot program: everything taproot does is built in.
 
-It is for the original Nanoleaf Aurora Light Panels (model NL22). It is its own integration, apart from Home Assistant's Nanoleaf one, and comes with its own dashboard card.
+It is for the original Nanoleaf Aurora Light Panels (model NL22). It works on its own, or beside Home Assistant's Nanoleaf integration, adding to it. It comes with its own dashboard card.
 
 <img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/card.gif" width="420" alt="The card: a controller's panels drawn where they sit and lit as its scene plays, with its scenes below">
 
@@ -64,7 +64,13 @@ Scenes are handled by taproot's rules. A scene is sent exactly as it was read. T
 1. A controller on the network shows up under Settings → Devices & services. Otherwise add **Nanoleaf Aurora (taproot)** and give its address.
 2. When asked, hold the controller's power button for 5 to 7 seconds, until its light flashes.
 
-Set a controller up in only one of this and Home Assistant's Nanoleaf integration. A repair says so if both have it.
+## With Home Assistant's Nanoleaf integration
+
+A controller can be in both. The Nanoleaf integration keeps its light, and this one adds the rest to the same device page: the card, the scene list and editor, backups, firmware and the settings.
+
+There, this integration's own light and Identify button start switched off, as there would be two of each. Switch its light on, under the page's disabled entities, for what only it does: an icon in the playing scene's colour, a playing scene left to play when it is set again, and a fade back to the brightness it left.
+
+On its own, this integration does it all, light included.
 
 ## The card
 
@@ -76,7 +82,7 @@ entity: light.main_top_leaf
 rows: 6
 ```
 
-The card is served by the integration, so there is no resource to add.
+The card is served by the integration, so there is no resource to add. Its `entity` is this integration's light, or the Nanoleaf integration's for the same controller.
 
 The card on a controller's page depends on how Home Assistant draws that page. If a release changes it, the card is not shown there, and **Visit** still opens the Nanoleaf Aurora page.
 

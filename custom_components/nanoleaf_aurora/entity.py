@@ -11,12 +11,21 @@ from .coordinator import AuroraCoordinator
 
 class AuroraEntity(CoordinatorEntity[AuroraCoordinator]):
     _attr_has_entity_name = True
+    # the Nanoleaf integration has one of these too: beside it, this one is there to switch on rather than a second from the start
+    _doubles_core = False
 
     def __init__(self, coordinator: AuroraCoordinator, key: str) -> None:
         super().__init__(coordinator)
         info = coordinator.data.info
         serial = coordinator.serial
         self._attr_unique_id = f"{serial}_{key}" if key else serial
+
+        # the Nanoleaf integration has this controller too: this goes on its device's page, so the controller has one page and not two
+        if (shared := coordinator.core_device) is not None:
+            self.device_entry = shared
+            self._attr_entity_registry_enabled_default = not self._doubles_core
+            return
+
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, serial)},
             name=coordinator.config_entry.title,

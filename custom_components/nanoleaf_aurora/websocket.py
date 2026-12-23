@@ -13,7 +13,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .backup import list_backups
-from .const import DOMAIN, SIGNAL_CONTROLLERS
+from .const import CORE_DOMAIN, DOMAIN, SIGNAL_CONTROLLERS
 from .coordinator import AuroraCoordinator, backups_root, library_root
 from .library import list_scenes
 
@@ -31,9 +31,24 @@ def controller_view(hass: HomeAssistant, coordinator: AuroraCoordinator) -> dict
     entry = coordinator.config_entry
     data = coordinator.data
     registry = er.async_get(hass)
-    entities = {e.unique_id.removeprefix(coordinator.serial).lstrip("_") or "light": e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    serial = coordinator.serial
+    # one switched off is left out, so the card never opens or presses what is not there
+    entities = {e.unique_id.removeprefix(serial).lstrip("_") or "light": e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id) if not e.disabled}
+    lights = [entities["light"]] if "light" in entities else []
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, serial), entry.entry_id)
+
+    # beside the Nanoleaf integration the controller is on its device, and its light and flash button stand in for ours when ours are off
+    if (shared := coordinator.core_device) is not None:
+        device = shared
+        for key, domain, unique_id in (("light", "light", serial), ("identify", "button", f"{serial}_identify")):
+            theirs = registry.async_get(registry.async_get_entity_id(domain, CORE_DOMAIN, unique_id) or "")
+            if theirs is None or theirs.disabled:
+                continue
+            entities.setdefault(key, theirs.entity_id)
+            if key == "light":
+                lights.append(theirs.entity_id)
+
     firmware = data.firmware or {}
-    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, coordinator.serial), entry.entry_id)
     return {
         "entry_id": entry.entry_id,
         "device_id": device.id if device else None,
@@ -46,6 +61,7 @@ def controller_view(hass: HomeAssistant, coordinator: AuroraCoordinator) -> dict
         "reachable": coordinator.last_update_success,
         "last_heard": coordinator.last_heard.isoformat() if coordinator.last_heard else None,
         "entities": entities,
+        "lights": lights,
         "on": bool(data.value("on", False)),
         "brightness": int(data.value("brightness", 0)),
         "colorMode": data.state.get("colorMode", ""),

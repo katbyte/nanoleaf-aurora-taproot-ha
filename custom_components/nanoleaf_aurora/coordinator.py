@@ -13,13 +13,14 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util, slugify
 
 from .api import EVENT_EFFECTS, EVENT_LAYOUT, EVENT_STATE, LAYOUT_ATTRS, STATE_ATTRS, AuroraError, Client, Event, StatusError
 from .backup import backup_dir
-from .const import BACKUPS_DIR, DATA_DIR, DOMAIN, FIRMWARE_SECONDS, POLL_SECONDS, SCENES_DIR, SIGNAL_EVENT
+from .const import BACKUPS_DIR, CORE_DOMAIN, DATA_DIR, DOMAIN, FIRMWARE_SECONDS, POLL_SECONDS, SCENES_DIR, SIGNAL_EVENT
 from .scene import Scene
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,6 +31,16 @@ UPGRADE_POLL = timedelta(seconds=10)
 UPGRADE_START = 120
 
 type AuroraConfigEntry = ConfigEntry[AuroraCoordinator]
+
+
+@callback
+def core_device(hass: HomeAssistant, serial: str) -> dr.DeviceEntry | None:
+    """The device Home Assistant's own Nanoleaf integration has for a controller, when it has that controller set up and switched on."""
+    for device in dr.async_get(hass).async_get_devices(identifiers={(CORE_DOMAIN, serial)}) if serial else []:
+        entry = hass.config_entries.async_get_entry(device.config_entry_id)
+        if not device.disabled and entry is not None and entry.domain == CORE_DOMAIN and entry.disabled_by is None:
+            return device
+    return None
 
 
 @dataclass
@@ -95,6 +106,8 @@ class AuroraCoordinator(DataUpdateCoordinator[AuroraData]):
         self.upgrading: dict[str, Any] | None = None
         # when the controller last answered, for the card to say how long it has been quiet
         self.last_heard: datetime | None = None
+        # the Nanoleaf integration's device for this controller, when it has one: this controller's entities go on it, not on a device of their own
+        self.core_device: dr.DeviceEntry | None = None
 
     @property
     def serial(self) -> str:

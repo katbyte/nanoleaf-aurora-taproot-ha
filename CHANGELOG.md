@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Works beside Home Assistant's Nanoleaf integration.** A controller in both keeps that light, and this adds the rest to the same page.
+
 ## v0.2.0 (2026-12-21)
 
 - **A Nanoleaf Aurora page in the sidebar.** Every controller's panels, scenes and editor, with a Visit link from the controller's page.

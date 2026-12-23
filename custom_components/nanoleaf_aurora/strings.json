@@ -168,12 +168,6 @@
       "message": "{controller} is where the scene comes from. Give it another name to copy it there."
     }
   },
-  "issues": {
-    "core_nanoleaf": {
-      "title": "{ours} is also in the Nanoleaf integration",
-      "description": "Home Assistant's own Nanoleaf integration has the same controller, as {theirs}. Both drive it, and their states will disagree. Delete {theirs} from the Nanoleaf integration."
-    }
-  },
   "services": {
     "backup": {
       "name": "Back up",
