@@ -2,7 +2,8 @@
   "domain": "nanoleaf_aurora",
   "name": "Nanoleaf Aurora (taproot)",
   "after_dependencies": [
-    "frontend"
+    "frontend",
+    "nanoleaf"
   ],
   "categories": [
     "lighting"

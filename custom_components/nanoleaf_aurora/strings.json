@@ -3,80 +3,25 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "Connect Aurora Light Panels",
-        "description": "Give the controller's address. If Home Assistant's own Nanoleaf integration already has this controller, delete it there once this is set up: both would drive it.",
+        "title": "Add to Aurora Light Panels",
+        "description": "This builds on Home Assistant's Nanoleaf integration, which connects the controller and has its light. Pick one of its Aurora controllers to add the card, scenes, editor, backups, firmware and settings to.",
         "data": {
-          "host": "Address",
-          "name": "Name"
-        },
-        "data_description": {
-          "host": "An IP address or host name. The port is 16021 unless you add another.",
-          "name": "Optional. What to call it here; left empty, it is the name the controller gives itself."
+          "controller": "Controller"
         }
       },
-      "discovery_confirm": {
-        "title": "Connect {name}?",
-        "description": "Found on the network. If Home Assistant's own Nanoleaf integration already has this controller, delete it there once this is set up.",
-        "data": {
-          "name": "Name"
-        },
-        "data_description": {
-          "name": "Optional. What to call it here."
-        }
-      },
-      "pair_timeout": {
-        "title": "No token yet",
-        "description": "The controller did not hand out a token: its power button was not held, or not long enough. Submit to ask again, then hold the button for 5 to 7 seconds, until the light flashes."
-      },
-      "reauth_confirm": {
-        "title": "Connect {name} again",
-        "description": "The controller no longer knows Home Assistant's token: it was deleted, or the controller was reset. Submit, then hold its power button for 5 to 7 seconds."
-      },
-      "reconfigure": {
-        "title": "Change the address",
-        "data": {
-          "host": "Address"
-        }
+      "confirm": {
+        "title": "Add to {name}?",
+        "description": "The Nanoleaf integration has this Aurora controller. This adds the card, scenes, editor, backups, firmware and settings to it."
       }
-    },
-    "progress": {
-      "pair": "Hold the controller's power button for 5 to 7 seconds, until its light flashes. Home Assistant keeps asking for {minutes} minutes."
-    },
-    "error": {
-      "cannot_connect": "Nothing answered at that address.",
-      "not_a_controller": "Something answered, but not as a Nanoleaf controller.",
-      "invalid_auth": "The controller does not know Home Assistant's token."
     },
     "abort": {
-      "already_configured": "This controller is already connected.",
-      "already_in_progress": "This controller is already being connected.",
-      "cannot_connect": "The controller stopped answering.",
-      "not_a_controller": "Something answered, but not as a Nanoleaf controller: {error}",
-      "not_aurora": "This is not an Aurora Light Panels controller (NL22). Home Assistant's own Nanoleaf integration handles the other models.",
-      "reauth_successful": "Connected again.",
-      "reconfigure_successful": "The address is changed.",
-      "wrong_controller": "That address is a different controller."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Options",
-        "data": {
-          "scene_colour": "Show the playing scene's colour"
-        },
-        "data_description": {
-          "scene_colour": "While a scene plays, the light's colour is the scene's, so its icon on dashboards matches. Off, it is the last single colour the panels were set to."
-        }
-      }
+      "already_configured": "This is already added to that controller.",
+      "already_in_progress": "This is already being added to that controller.",
+      "needs_nanoleaf": "Set up Home Assistant's Nanoleaf integration for your Aurora Light Panels first. This builds on it, and adds to the controllers it has.",
+      "all_added": "This is already added to every Aurora controller the Nanoleaf integration has."
     }
   },
   "entity": {
-    "light": {
-      "panels": {
-        "name": "Panels"
-      }
-    },
     "button": {
       "backup": {
         "name": "Back up scenes"
@@ -166,6 +111,15 @@
     },
     "copy_to_itself": {
       "message": "{controller} is where the scene comes from. Give it another name to copy it there."
+    },
+    "needs_nanoleaf": {
+      "message": "Home Assistant's Nanoleaf integration does not have {name}. This builds on it."
+    }
+  },
+  "issues": {
+    "needs_nanoleaf": {
+      "title": "{name} needs the Nanoleaf integration",
+      "description": "Nanoleaf Aurora (taproot) builds on Home Assistant's Nanoleaf integration, which connects the controller and has its light. That integration does not have {name}.\n\nAdd it under Settings → Devices & services → Add integration → Nanoleaf. This starts by itself once it is there."
     }
   },
   "services": {

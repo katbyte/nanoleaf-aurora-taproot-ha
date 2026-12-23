@@ -10,9 +10,11 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.nanoleaf_aurora.api import Client
-from custom_components.nanoleaf_aurora.const import CONF_DEVICE_NAME, DOMAIN
+from custom_components.nanoleaf_aurora.const import CORE_DOMAIN, DOMAIN
 from homeassistant.const import CONF_HOST, CONF_TOKEN
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util import slugify
 
 from .fake import FakeController
 
@@ -66,15 +68,38 @@ def client(fake: FakeController, session: aiohttp.ClientSession) -> Client:
     return Client(session, fake.host, fake.token())
 
 
-def entry_for(fake: FakeController, title: str = "Main top leaf", serial: str = "S00000A0000") -> MockConfigEntry:
+def core_has(hass: HomeAssistant, fake: FakeController, name: str = "Main top leaf", serial: str = "S00000A0000", light: bool = True) -> dr.DeviceEntry:
+    """The Nanoleaf integration with a controller, as it leaves it in Home Assistant: its entry with the pairing, its device, light and flash button.
+
+    It is not run here: nothing of it is used but what it leaves. Its address carries the fake's port, where a real one is always on 16021.
+    """
     fake.info["serialNo"] = serial
-    return MockConfigEntry(domain=DOMAIN, title=title, unique_id=serial, data={CONF_HOST: fake.host, CONF_TOKEN: fake.token(), CONF_DEVICE_NAME: fake.info["name"]})
+    entry = MockConfigEntry(domain=CORE_DOMAIN, title=name, unique_id=fake.info["name"], data={CONF_HOST: fake.host, CONF_TOKEN: fake.token()})
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={(CORE_DOMAIN, serial)}, name=name, manufacturer="Nanoleaf", model="NL22")
+    if light:
+        their_light(hass, device)
+    er.async_get(hass).async_get_or_create("button", CORE_DOMAIN, f"{serial}_identify", config_entry=hass.config_entries.async_get_entry(entry.entry_id), device_id=device.id, suggested_object_id=f"{slugify(name)}_identify")
+    return device
+
+
+def their_light(hass: HomeAssistant, device: dr.DeviceEntry) -> str:
+    """The Nanoleaf integration's light for a controller."""
+    serial = next(value for domain, value in device.identifiers if domain == CORE_DOMAIN)
+    entry = hass.config_entries.async_get_entry(device.config_entry_id)
+    return er.async_get(hass).async_get_or_create("light", CORE_DOMAIN, serial, config_entry=entry, device_id=device.id, suggested_object_id=slugify(device.name)).entity_id
+
+
+def entry_for(hass: HomeAssistant, fake: FakeController, title: str = "Main top leaf", serial: str = "S00000A0000") -> MockConfigEntry:
+    """This integration added to a controller, which the Nanoleaf integration has."""
+    core_has(hass, fake, title, serial)
+    return MockConfigEntry(domain=DOMAIN, title=title, unique_id=serial, data={})
 
 
 @pytest.fixture
 async def setup(hass: HomeAssistant, fake: FakeController) -> MockConfigEntry:
     """The integration set up with one controller."""
-    entry = entry_for(fake)
+    entry = entry_for(hass, fake)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

@@ -7,7 +7,7 @@ import asyncio
 import aiohttp
 import pytest
 
-from custom_components.nanoleaf_aurora.api import EVENT_EFFECTS, EVENT_STATE, CannotConnect, Client, NotPairing, Request, StatusError
+from custom_components.nanoleaf_aurora.api import EVENT_EFFECTS, EVENT_STATE, CannotConnect, Client, Request, StatusError
 
 from .fake import FakeController
 
@@ -28,15 +28,6 @@ async def test_an_answer_in_pieces_is_read_whole(client: Client, fake: FakeContr
     info = await client.info()
     assert info["serialNo"] == fake.info["serialNo"]
     assert [s.name for s in await client.effects()] == fake.names()
-
-
-async def test_a_token_needs_the_button(fake: FakeController, session: aiohttp.ClientSession) -> None:
-    client = Client(session, fake.host)
-    with pytest.raises(NotPairing):
-        await client.new_token()
-    fake.pair()
-    token = await client.new_token()
-    assert token in fake.tokens
 
 
 async def test_an_unknown_token(fake: FakeController, session: aiohttp.ClientSession) -> None:

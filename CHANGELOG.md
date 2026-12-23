@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Works beside Home Assistant's Nanoleaf integration.** A controller in both keeps that light, and this adds the rest to the same page.
+- **Builds on Home Assistant's Nanoleaf integration.** Set that up for each controller: it has the light, and this adds the rest.
 
 ## v0.2.0 (2026-12-21)
 

@@ -3,7 +3,7 @@
 from typing import Final
 
 DOMAIN: Final = "nanoleaf_aurora"
-# Home Assistant's own Nanoleaf integration: a controller it also has keeps its light and its device, and this one adds to them
+# Home Assistant's own Nanoleaf integration, which this one builds on: it pairs with a controller and has its light, and this one adds the rest
 CORE_DOMAIN: Final = "nanoleaf"
 
 # the one model this is for: the original Aurora Light Panels
@@ -11,13 +11,12 @@ MODEL: Final = "NL22"
 
 PORT: Final = 16021
 
+# kept by entries from before this built on the Nanoleaf integration, when it paired with a controller itself
 CONF_DEVICE_NAME: Final = "device_name"
-# an option on each controller: while a scene plays, the light's colour is the scene's, so its icon matches; off, it is the last single colour
-CONF_SCENE_COLOUR: Final = "scene_colour"
 
-# how long the controller hands out a token after its button is held, and how often to ask
-PAIR_FOR: Final = 300
-PAIR_EVERY: Final = 2
+# the triangle of panels, from the card's script, given once to the Nanoleaf integration's light for a controller
+ICON: Final = "nanoleaf-aurora:panels"
+CONF_ICON_GIVEN: Final = "icon_given"
 
 # how often the whole state is read; changes arrive as they happen in between
 POLL_SECONDS: Final = 60

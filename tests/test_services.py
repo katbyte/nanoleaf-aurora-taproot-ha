@@ -8,14 +8,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.nanoleaf_aurora.const import DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import device_registry as dr
 
 from .conftest import entry_for
 from .fake import FakeController
 
 
 def device_id(hass: HomeAssistant, entry: MockConfigEntry) -> str:
-    return dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0].id
+    return entry.runtime_data.core.device.id
 
 
 async def call(hass: HomeAssistant, service: str, data: dict) -> dict:
@@ -26,7 +25,7 @@ async def call(hass: HomeAssistant, service: str, data: dict) -> dict:
 async def two(hass: HomeAssistant, fake: FakeController, make_fake) -> tuple[FakeController, FakeController, str, str]:
     """Two controllers set up: the fake as the main top leaf, and another as the main left leaf."""
     other = await make_fake()
-    first, second = entry_for(fake), entry_for(other, "Main left leaf", "S11111A1111")
+    first, second = entry_for(hass, fake), entry_for(hass, other, "Main left leaf", "S11111A1111")
     for entry in (first, second):
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)

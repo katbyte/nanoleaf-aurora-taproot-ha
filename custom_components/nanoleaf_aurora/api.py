@@ -47,10 +47,6 @@ class CannotConnect(AuroraError):
     """The controller did not answer."""
 
 
-class NotPairing(AuroraError):
-    """The controller is not handing out tokens: nobody has held its power button."""
-
-
 class StatusError(AuroraError):
     """The controller answered with anything but success."""
 
@@ -133,15 +129,15 @@ class Client:
         """A copy of the client that sends no writes."""
         return Client(self._session, self.host, self._token, record)
 
-    async def _send(self, method: str, path: str, body: str | None = None, changes: bool = False, token: bool = True) -> str | None:
+    async def _send(self, method: str, path: str, body: str | None = None, changes: bool = False) -> str | None:
         """One request; the answer's text, empty when there was none, None when a dry run kept it."""
-        if token and not self._token:
+        if not self._token:
             raise AuroraError("no token for this controller")
-        full = f"{API}/{self._token}{path}" if token else f"{API}{path}"
+        full = f"{API}/{self._token}{path}"
         shown = path or "/"
 
         if changes and self._dry_run is not None:
-            self._dry_run(Request(method, f"{API}/<token>{path}" if token else full, body or ""))
+            self._dry_run(Request(method, f"{API}/<token>{path}", body or ""))
             return None
 
         headers = {"Content-Type": "application/json"} if body is not None else None
@@ -185,27 +181,6 @@ class Client:
         if not text or not text.strip():
             raise AuroraError("PUT /effects: the controller answered with nothing where it sends data")
         return text
-
-    # ---- the token -------------------------------------------------------------------------------------------------------------------
-
-    async def new_token(self) -> str:
-        """Asks for a token, which the controller hands out for about 30 seconds after its power button is held 5 to 7 seconds."""
-        try:
-            text = await self._send("POST", "/new", changes=True, token=False)
-        except StatusError as err:
-            if err.status in (401, 403):
-                raise NotPairing("the controller is not handing out tokens: hold its power button for 5 to 7 seconds until the light flashes") from None
-            raise
-        if text is None:
-            return ""
-        token = self._decode("POST", "/new", text).get("auth_token")
-        if not isinstance(token, str) or not token:
-            raise AuroraError("POST /new: the controller answered without a token")
-        return token
-
-    async def delete_token(self) -> None:
-        """Has the controller forget this client's token; nothing else works afterwards."""
-        await self._send("DELETE", "", changes=True)
 
     # ---- reading ---------------------------------------------------------------------------------------------------------------------
 

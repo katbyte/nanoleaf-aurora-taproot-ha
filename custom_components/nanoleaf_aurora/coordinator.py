@@ -11,8 +11,8 @@ import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, CONF_TOKEN
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -20,7 +20,7 @@ from homeassistant.util import dt as dt_util, slugify
 
 from .api import EVENT_EFFECTS, EVENT_LAYOUT, EVENT_STATE, LAYOUT_ATTRS, STATE_ATTRS, AuroraError, Client, Event, StatusError
 from .backup import backup_dir
-from .const import BACKUPS_DIR, CORE_DOMAIN, DATA_DIR, DOMAIN, FIRMWARE_SECONDS, POLL_SECONDS, SCENES_DIR, SIGNAL_EVENT
+from .const import BACKUPS_DIR, CORE_DOMAIN, DATA_DIR, DOMAIN, FIRMWARE_SECONDS, MODEL, POLL_SECONDS, SCENES_DIR, SIGNAL_EVENT
 from .scene import Scene
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,14 +33,44 @@ UPGRADE_START = 120
 type AuroraConfigEntry = ConfigEntry[AuroraCoordinator]
 
 
+@dataclass(frozen=True)
+class CoreController:
+    """A controller as Home Assistant's own Nanoleaf integration has it: its device there, and the pairing that integration made."""
+
+    device: dr.DeviceEntry
+    host: str
+    token: str
+
+    @property
+    def key(self) -> tuple[str, str, str]:
+        """What a controller is set up again for when it changes: another device, address or pairing. Not the device's other details."""
+        return self.device.id, self.host, self.token
+
+
 @callback
-def core_device(hass: HomeAssistant, serial: str) -> dr.DeviceEntry | None:
-    """The device Home Assistant's own Nanoleaf integration has for a controller, when it has that controller set up and switched on."""
+def core_controller(hass: HomeAssistant, serial: str) -> CoreController | None:
+    """A controller the Nanoleaf integration has set up and switched on, or None. Everything here is built on that one's pairing and device."""
     for device in dr.async_get(hass).async_get_devices(identifiers={(CORE_DOMAIN, serial)}) if serial else []:
         entry = hass.config_entries.async_get_entry(device.config_entry_id)
-        if not device.disabled and entry is not None and entry.domain == CORE_DOMAIN and entry.disabled_by is None:
-            return device
+        if device.disabled or entry is None or entry.domain != CORE_DOMAIN or entry.disabled_by is not None:
+            continue
+
+        host, token = entry.data.get(CONF_HOST), entry.data.get(CONF_TOKEN)
+        if host and token:
+            return CoreController(device, host, token)
     return None
+
+
+@callback
+def core_controllers(hass: HomeAssistant) -> dict[str, str]:
+    """Every Aurora the Nanoleaf integration has, as its serial number and the name it has there."""
+    found: dict[str, str] = {}
+    for entry in hass.config_entries.async_entries(CORE_DOMAIN):
+        for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id):
+            serial = next((value for domain, value in device.identifiers if domain == CORE_DOMAIN), "")
+            if device.model == MODEL and core_controller(hass, serial) is not None:
+                found[serial] = device.name_by_user or device.name or serial
+    return found
 
 
 @dataclass
@@ -96,7 +126,7 @@ class AuroraCoordinator(DataUpdateCoordinator[AuroraData]):
 
     config_entry: AuroraConfigEntry
 
-    def __init__(self, hass: HomeAssistant, entry: AuroraConfigEntry, client: Client) -> None:
+    def __init__(self, hass: HomeAssistant, entry: AuroraConfigEntry, client: Client, core: CoreController) -> None:
         super().__init__(hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} {entry.title}", update_interval=timedelta(seconds=POLL_SECONDS))
         self.client = client
         self.scenes_stale = True
@@ -106,8 +136,8 @@ class AuroraCoordinator(DataUpdateCoordinator[AuroraData]):
         self.upgrading: dict[str, Any] | None = None
         # when the controller last answered, for the card to say how long it has been quiet
         self.last_heard: datetime | None = None
-        # the Nanoleaf integration's device for this controller, when it has one: this controller's entities go on it, not on a device of their own
-        self.core_device: dr.DeviceEntry | None = None
+        # the controller as the Nanoleaf integration has it: its entities go on that device, and the client talks with that pairing
+        self.core = core
 
     @property
     def serial(self) -> str:
@@ -126,8 +156,7 @@ class AuroraCoordinator(DataUpdateCoordinator[AuroraData]):
         try:
             info = await self.client.info()
         except StatusError as err:
-            if err.unauthorized:
-                raise ConfigEntryAuthFailed(str(err)) from err
+            # a pairing the controller no longer knows is the Nanoleaf integration's to make again: this is set up again when it has
             raise UpdateFailed(str(err)) from err
         except AuroraError as err:
             if self.upgrading:

@@ -15,7 +15,7 @@
 }
 
 const DOMAIN = 'nanoleaf_aurora';
-// Home Assistant's own Nanoleaf integration: a controller it also has keeps its light, and the card works with that one too
+// Home Assistant's own Nanoleaf integration, which has the light a card or row is given: this integration adds to its device
 const CORE = 'nanoleaf';
 const CARD = 'nanoleaf-aurora-card';
 
@@ -956,8 +956,11 @@ class NanoleafAuroraCard extends HTMLElement {
     setTimeout(() => { this._dragging = false; if (this._ctl) this._update(); }, 1500);
   }
 
+  // through this integration's scene list where it is there: it leaves a scene that is playing to play, where the light would start it over
   _start(name) {
-    this._service('light', 'turn_on', { entity_id: this._config.entity, effect: name });
+    const scenes = this._entity('scene');
+    if (scenes) this._service('select', 'select_option', { entity_id: scenes, option: name });
+    else this._service('light', 'turn_on', { entity_id: this._config.entity, effect: name });
   }
 
   async _press(key) {
@@ -1864,18 +1867,25 @@ const MIDDLE = { id: 0, u: 0.5, v: 0.5, r: 0 };
 // one subscription for every row on the page, however many there are
 const feed = { listeners: new Set(), controllers: [], received: false, unsubscribe: null };
 
-// The controller a light is. Beside Home Assistant's own Nanoleaf integration that is its light too, so a card or row given either one works.
+// The controller a light is: the light is the Nanoleaf integration's, and the controller is this integration's, added to the same device.
 function controllerOf(controllers, entity) {
-  return controllers.find((c) => (c.lights || [c.entities?.light]).includes(entity)) || null;
+  return controllers.find((c) => c.entities?.light === entity) || null;
 }
 
-// The lights a card or row can be given: this integration's, then the Nanoleaf integration's own on a device this one adds to. One switched
-// off has no state and is left out.
+// The lights a card or row can be given: the Nanoleaf integration's, on a device this integration is added to. One switched off has no
+// state and is left out.
 function auroraLights(hass, deviceId) {
-  const lights = Object.values(hass?.entities || {}).filter((e) => (!deviceId || e.device_id === deviceId) && (e.platform === DOMAIN || e.platform === CORE));
-  const ours = new Set(lights.filter((e) => e.platform === DOMAIN).map((e) => e.device_id));
-  const on = lights.filter((e) => e.entity_id.startsWith('light.') && hass.states[e.entity_id] && ours.has(e.device_id));
-  return [...on.filter((e) => e.platform === DOMAIN), ...on.filter((e) => e.platform === CORE)].map((e) => e.entity_id);
+  const all = Object.values(hass?.entities || {}).filter((e) => !deviceId || e.device_id === deviceId);
+  const ours = new Set(all.filter((e) => e.platform === DOMAIN).map((e) => e.device_id));
+  return all.filter((e) => e.platform === CORE && e.entity_id.startsWith('light.') && hass.states[e.entity_id] && ours.has(e.device_id)).map((e) => e.entity_id);
+}
+
+// The one colour a playing scene is shown as: its second, as the first is often a backdrop.
+function sceneColour(ctl) {
+  if (!ctl?.on || ctl.colorMode !== 'effect') return null;
+  const palette = ctl.scenes.find((x) => x.name === ctl.running)?.palette;
+  const c = palette?.length ? palette[Math.min(1, palette.length - 1)] : null;
+  return c ? hsb(c.hue || 0, c.saturation || 0, 100) : null;
 }
 
 // the light picker of a card's or row's form, made again only when the lights to pick from change, so the form is not redrawn under a hand
@@ -1984,9 +1994,9 @@ class NanoleafAuroraRow extends HTMLElement {
     cancelAnimationFrame(this._raf);
   }
 
-  // the panels and the colours need the layout and scenes, which come from the integration; a row with just the icon needs nothing more
+  // every look needs the scenes, which come from the integration: the light itself does not say what colour a playing scene is
   _follow() {
-    if (!this._hass || !this.isConnected || this._stop || !this._config || this._config.picture === 'icon') return;
+    if (!this._hass || !this.isConnected || this._stop || !this._config) return;
     this._stop = follow(this._hass, this._receive);
   }
 
@@ -2033,7 +2043,9 @@ class NanoleafAuroraRow extends HTMLElement {
 
     const ctl = this._ctl;
     const drawn = config.picture === 'panels' && !!ctl?.layout;
-    const coloured = config.picture === 'colours' && !!ctl && !!stateObj;
+    // the icon in one colour takes the playing scene's, where the light only says the last single colour it was set to
+    this._one = config.picture === 'icon' && stateObj?.state === 'on' ? sceneColour(ctl) : null;
+    const coloured = (config.picture === 'colours' || !!this._one) && !!ctl && !!stateObj;
     this._badge.hidden = drawn || coloured;
     this._svg.toggleAttribute('hidden', !drawn);
     this._glyph.hidden = !coloured;
@@ -2113,9 +2125,9 @@ class NanoleafAuroraRow extends HTMLElement {
   _draw(t, force) {
     const lit = this._light;
     if (!force && !lit) return;
-    if (this._config.picture === 'colours') {
+    if (this._config.picture !== 'panels') {
       // off, the icon takes the theme's colour for a light that is off
-      const colour = lit ? css(lit(t, MIDDLE).map((v) => v * this._level)) : '';
+      const colour = lit ? css((this._one || lit(t, MIDDLE)).map((v) => v * this._level)) : '';
       if (this._glyphColour !== colour) {
         this._glyphColour = colour;
         this._glyph.style.color = colour;
@@ -2138,7 +2150,7 @@ class NanoleafAuroraRow extends HTMLElement {
     // as the card: thirty a second at most, nothing out of sight, and a still picture for those who ask for less motion or set animate: false
     if (document.hidden || now - (this._last || 0) < 33) return;
     this._last = now;
-    if (!this._visible || !this._light || this._config.animate === false) return;
+    if (!this._visible || !this._light || this._one || this._config.animate === false) return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     this._draw(now / 1000, false);
   }
@@ -2216,8 +2228,7 @@ class NanoleafAuroraRowEditor extends HTMLElement {
 
 // ---- the page ------------------------------------------------------------------------------------------------------------------------
 
-// A page of its own with every controller's card, so the panels and the scene editor are there with no dashboard to set up. The Visit link
-// on a controller's device page opens it at that controller.
+// A page of its own with every controller's card, so the panels and the scene editor are there with no dashboard to set up.
 const PAGE_TAG = 'nanoleaf-aurora-panel';
 const PAGE_STYLE = `
 :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color); }
@@ -2314,7 +2325,7 @@ class NanoleafAuroraPage extends HTMLElement {
     this._cards = cards;
     this._main.replaceChildren(...cards.values());
 
-    // the Visit link names its controller after the page's own address
+    // a link to the page can name a controller after the page's own address
     const wanted = first && cards.get((this._route?.path || '').replace(/^\//, ''));
     if (wanted) requestAnimationFrame(() => wanted.scrollIntoView({ block: 'start' }));
   }

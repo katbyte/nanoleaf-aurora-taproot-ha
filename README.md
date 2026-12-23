@@ -11,7 +11,7 @@
 
 This integration does not need the taproot program: everything taproot does is built in.
 
-It is for the original Nanoleaf Aurora Light Panels (model NL22). It works on its own, or beside Home Assistant's Nanoleaf integration, adding to it. It comes with its own dashboard card.
+It is for the original Nanoleaf Aurora Light Panels (model NL22), and builds on Home Assistant's Nanoleaf integration. That one connects the controller and has its light. This adds the rest to the same device, with its own dashboard card.
 
 <img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/card.gif" width="420" alt="The card: a controller's panels drawn where they sit and lit as its scene plays, with its scenes below">
 
@@ -27,17 +27,16 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22). It works on it
 
 <img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/device.png" width="700" alt="The controller's device page: its card with the panels and scenes, the light, the scene to play, the changes event, and its settings">
 
-**The controller's page**: its card, with the panels, scenes and editor, beside the light, the scene to play, the changes event, firmware, backups and the settings Nanoleaf's app has.
+**The controller's page**: its card, with the panels, scenes and editor, beside the Nanoleaf integration's light, the scene to play, the changes event, firmware, backups and the settings Nanoleaf's app has.
 
 <img src="https://raw.githubusercontent.com/katbyte/nanoleaf-aurora-taproot-ha/main/docs/page.png" width="700" alt="The Nanoleaf Aurora page: each controller's card side by side, with its panels and scenes">
 
-**A page of its own**, in the sidebar: every controller's panels, scenes and editor, with no dashboard to set up. **Visit** on a controller's page opens it.
+**A page of its own**, in the sidebar: every controller's panels, scenes and editor, with no dashboard to set up.
 
 ## What it adds
 
-- **The panels as a light**, with their scenes as effects, and a button to flash them.
-- **A page of its own** in the sidebar, with every controller's card, and a Visit link to it from the controller's page.
-- **The card on the controller's page**, and a scene list under its controls, so nothing has to be added to a dashboard.
+- **A page of its own** in the sidebar, with every controller's card.
+- **The card on the controller's page**, and a scene list under its controls, so nothing has to be added to a dashboard. Picking the scene that is playing leaves it to play.
 - **Settings Nanoleaf's app has**: orientation, the controller's buttons, the fade between scenes, and coming back on after a power cut.
 - **Firmware updates.** Every scene is backed up before the controller installs one.
 - **Scene actions**: back up, restore, copy between controllers, push from the library, rename, delete, show, and keep in the library.
@@ -46,7 +45,7 @@ It is for the original Nanoleaf Aurora Light Panels (model NL22). It works on it
 - **A card**: the panels drawn where they sit and lit as the scene moves, with the scenes to start, edit, copy, rename and delete.
 - **A scene editor** in the card: pick the motion, colours and options, and watch it on your panels' layout before saving.
 - **A row** for the entities card, in three looks: the light's own panels lit as the scene moves, its icon going through the scene's colours, or its icon in one colour.
-- **Its own icon** for the lights, in the colour of the scene that is playing.
+- **Its own icon** for the light, a triangle of panels. Change it in the light's settings like any other.
 
 Scenes are handled by taproot's rules. A scene is sent exactly as it was read. The controller is backed up before any write, and the scene is read back after. A different scene of the same name is only replaced when asked.
 
@@ -61,16 +60,14 @@ Scenes are handled by taproot's rules. A scene is sent exactly as it was read. T
 
 ## Set up
 
-1. A controller on the network shows up under Settings → Devices & services. Otherwise add **Nanoleaf Aurora (taproot)** and give its address.
-2. When asked, hold the controller's power button for 5 to 7 seconds, until its light flashes.
+1. Set up Home Assistant's **Nanoleaf** integration for the controller, if it is not already: Settings → Devices & services → Add integration → Nanoleaf.
+2. Add **Nanoleaf Aurora (taproot)** and pick the controller. One the Nanoleaf integration has also shows up there as discovered.
 
-## With Home Assistant's Nanoleaf integration
+There is nothing to pair: the Nanoleaf integration's connection is used. A controller it does not have, or has switched off, waits until it does.
 
-A controller can be in both. The Nanoleaf integration keeps its light, and this one adds the rest to the same device page: the card, the scene list and editor, backups, firmware and the settings.
+## Coming from 0.2
 
-There, this integration's own light and Identify button start switched off, as there would be two of each. Switch its light on, under the page's disabled entities, for what only it does: an icon in the playing scene's colour, a playing scene left to play when it is set again, and a fade back to the brightness it left.
-
-On its own, this integration does it all, light included.
+Up to 0.2 this connected to the controller itself and had its own light. Now set up the Nanoleaf integration for each controller, and this starts again by itself. That integration's light takes over the old light's entity id, and its device the name and area, so dashboards and automations go on working.
 
 ## The card
 
@@ -82,9 +79,9 @@ entity: light.main_top_leaf
 rows: 6
 ```
 
-The card is served by the integration, so there is no resource to add. Its `entity` is this integration's light, or the Nanoleaf integration's for the same controller.
+The card is served by the integration, so there is no resource to add. Its `entity` is the Nanoleaf integration's light for the controller.
 
-The card on a controller's page depends on how Home Assistant draws that page. If a release changes it, the card is not shown there, and **Visit** still opens the Nanoleaf Aurora page.
+The card on a controller's page depends on how Home Assistant draws that page. If a release changes it, the card is not shown there, and the Nanoleaf Aurora page still has it.
 
 ## The row
 
@@ -109,12 +106,6 @@ Add it in YAML as above. After that, every option is in the dashboard editor: ed
 | `secondary_info` | `scene` | What is under the name: `scene`, `brightness`, `last-changed`, `last-updated`, `entity-id` or `none`. |
 | `tap_action` | the light's details | What a tap does, as on Home Assistant's own rows. |
 | `name`, `icon` | the light's | |
-
-## Options
-
-Each controller has one, under **Configure** on its entry: **Show the playing scene's colour**. On by default, a light playing a scene takes the scene's colour, so its icon on any dashboard matches. Off, it keeps the last single colour the panels were set to.
-
-The lights' icon is a triangle of panels. Change it in the light's settings like any other.
 
 ## Actions
 

@@ -15,7 +15,7 @@ import probatio
 from homeassistant.const import ATTR_DEVICE_ID
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import config_validation as cv
 from homeassistant.util.color import color_name_to_rgb
 from homeassistant.util.json import JsonValueType
 
@@ -68,17 +68,10 @@ def _failed(err: Exception) -> HomeAssistantError:
 
 
 def coordinator_for(hass: HomeAssistant, device_id: str) -> AuroraCoordinator:
-    """The controller behind a device."""
-    device = dr.async_get(hass).async_get(device_id)
-    entry = hass.config_entries.async_get_entry(device.config_entry_id) if device is not None and device.config_entry_id else None
-    coordinator = getattr(entry, "runtime_data", None) if entry is not None and entry.domain == DOMAIN else None
-    if isinstance(coordinator, AuroraCoordinator):
-        return coordinator
-
-    # a controller the Nanoleaf integration also has is on that integration's device
-    for ours in hass.config_entries.async_loaded_entries(DOMAIN):
-        coordinator = getattr(ours, "runtime_data", None)
-        if device is not None and isinstance(coordinator, AuroraCoordinator) and coordinator.core_device is not None and coordinator.core_device.id == device.id:
+    """The controller behind a device, which is the Nanoleaf integration's device for it."""
+    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+        coordinator = getattr(entry, "runtime_data", None)
+        if isinstance(coordinator, AuroraCoordinator) and coordinator.core.device.id == device_id:
             return coordinator
     raise _error("not_a_controller_device", device=device_id)
 
