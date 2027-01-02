@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Builds on Home Assistant's Nanoleaf integration.** Set that up for each controller: it has the light, and this adds the rest.
+- **Signed releases**, each with a record of how it was built. `gh attestation verify` checks a download.
 
 ## v0.2.0 (2026-12-21)
 

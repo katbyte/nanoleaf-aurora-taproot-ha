@@ -1,0 +1,77 @@
+name: release
+
+# Pushing a signed v* tag makes the release: the integration as a zip, signed and with a record of how it was built, and the changelog's part for
+# that version as the notes.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+      id-token: write # cosign keyless signing and attestation signing via OIDC
+      attestations: write # actions/attest-build-provenance stores attestations
+    outputs:
+      hashes: ${{ steps.hashes.outputs.hashes }}
+    steps:
+      # a release is only made from a tag signed with a key GitHub knows: a plain or unsigned tag stops here, before anything is built or published
+      - name: refuse a tag that is not signed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          object=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object | select(.type == "tag") | .sha')
+          [ -n "$object" ] || { echo "::error::${TAG} is a plain tag, which cannot carry a signature: make it with git tag -s"; exit 1; }
+          [ "$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${object}" --jq '.verification.verified')" = "true" ] || { echo "::error::${TAG} is not signed with a key GitHub knows: make it with git tag -s"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: make the release's files
+        env:
+          TAG: ${{ github.ref_name }}
+        run: bash ./scripts/release-files.sh "$TAG"
+
+      # signing checksums.txt covers the zip it lists; cosign writes one sigstore bundle (signature and certificate)
+      - name: sign the checksums
+        run: cosign sign-blob --yes --bundle=dist/checksums.txt.sigstore.json dist/checksums.txt
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: attest
+        with:
+          subject-checksums: ./dist/checksums.txt
+
+      # the attestation is kept beside the zip too, so it can be checked from the release alone
+      - name: keep the attestation with the release
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE" dist/attestation.sigstore.json
+
+      - name: publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file dist/notes.md dist/nanoleaf_aurora.zip dist/checksums.txt dist/checksums.txt.sigstore.json dist/attestation.sigstore.json
+
+      - name: export the files' hashes for slsa provenance
+        id: hashes
+        run: echo "hashes=$(base64 -w0 < dist/checksums.txt)" >> "$GITHUB_OUTPUT"
+
+  provenance:
+    needs: release
+    permissions:
+      actions: read # read the workflow run to record the build context
+      id-token: write # sign the provenance
+      contents: write # add the provenance file to the release
+    # the slsa builder must be referenced by tag, not commit hash; it verifies its own ref at runtime
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0  # zizmor: ignore[unpinned-uses]
+    with:
+      base64-subjects: ${{ needs.release.outputs.hashes }}
+      upload-assets: true

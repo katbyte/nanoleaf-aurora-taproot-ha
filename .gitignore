@@ -9,3 +9,4 @@ htmlcov/
 .tools/venv/
 .tools/npm/
 .coverage-report/
+dist/

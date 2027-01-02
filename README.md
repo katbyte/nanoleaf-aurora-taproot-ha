@@ -56,6 +56,12 @@ Scenes are handled by taproot's rules. A scene is sent exactly as it was read. T
 
 1. Press the button, or open Settings → Marketplace and add this repository as a custom repository of type Integration. Before Home Assistant 2026.11, the Marketplace is HACS.
 2. Download **Nanoleaf Aurora (taproot)**, then restart Home Assistant.
+
+From 0.3, each release also has `nanoleaf_aurora.zip`, signed and with a record of how it was built. To check a download:
+
+```sh
+gh attestation verify nanoleaf_aurora.zip --repo katbyte/nanoleaf-aurora-taproot-ha
+```
 <!-- ha-marketplace:exclude-end -->
 
 ## Set up
